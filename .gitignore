@@ -1,0 +1,66 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Malware samples / binaries
+storage/samples/*
+storage/quarantine/*
+*.exe
+*.dll
+*.bin
+*.msi
+*.scr
+*.sys
+*.iso
+
+# Sandbox artifacts
+storage/results/*
+storage/reports/*
+*.pcap
+*.pcapng
+
+# Virtual machines
+*.qcow2
+*.vmdk
+*.vdi
+*.ova
+*.ovf
+
+# Ghidra generated data
+analyzers/static/ghidra/output/*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
