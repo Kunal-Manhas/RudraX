@@ -1,17 +1,30 @@
 from fastapi import FastAPI
 
+from backend.app.api.routes.analyses import router as analyses_router
+from backend.app.api.routes.samples import router as samples_router
 from backend.app.core.config import settings
 
 
 app = FastAPI(
     title=settings.app_name,
-    description="Automated AI-assisted malware analysis and threat intelligence platform.",
+    description="Automated malware analysis platform",
     version="0.1.0",
+)
+
+# Register API routes
+app.include_router(
+    samples_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    analyses_router,
+    prefix="/api/v1",
 )
 
 
 @app.get("/health")
-async def health_check():
+def health():
     return {
         "status": "ok",
         "service": settings.app_name,

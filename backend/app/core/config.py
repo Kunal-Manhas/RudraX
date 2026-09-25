@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     result_storage_path: str = "./storage/results"
     report_storage_path: str = "./storage/reports"
     quarantine_storage_path: str = "./storage/quarantine"
+    ghidra_headless_path: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
