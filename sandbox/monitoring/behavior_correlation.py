@@ -134,6 +134,7 @@ class BehaviorCorrelator:
 
                 related_pairs.append(
                     {
+                        "relationship": "process -> file",
                         "process": {
                             "pid": process.pid,
                             "ppid": process.ppid,
@@ -201,6 +202,7 @@ class BehaviorCorrelator:
 
                 related_pairs.append(
                     {
+                        "relationship": "process -> network",
                         "process": {
                             "pid": process.pid,
                             "ppid": process.ppid,
