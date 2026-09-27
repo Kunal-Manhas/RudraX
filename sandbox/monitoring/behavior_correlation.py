@@ -104,6 +104,14 @@ class BehaviorCorrelator:
             )
         )
 
+        correlations.extend(
+            self._correlate_process_file_network_activity(
+                processes,
+                files,
+                network,
+            )
+        )
+
         return correlations
 
     def _correlate_process_file_activity(
@@ -233,5 +241,108 @@ class BehaviorCorrelator:
                     "temporal correlation window."
                 ),
                 evidence=related_pairs,
+            )
+        ]
+
+    def _correlate_process_file_network_activity(
+        self,
+        processes: list[ProcessEvent],
+        files: list[FileEvent],
+        network: list[NetworkEvent],
+    ) -> list[BehaviorCorrelation]:
+        """
+        Correlate process, file, and network events
+        into one higher-level behavioral chain.
+
+        A chain is created only when:
+        - the process is temporally related to the file
+        - the file is temporally related to the network event
+        """
+
+        if not processes or not files or not network:
+            return []
+
+        chains: list[dict[str, Any]] = []
+
+        for process in processes:
+            for file_event in files:
+                if not events_are_temporally_related(
+                    process.timestamp,
+                    file_event.timestamp,
+                    self.time_window_seconds,
+                ):
+                    continue
+
+                process_file_difference = (
+                    self._time_difference_seconds(
+                        process.timestamp,
+                        file_event.timestamp,
+                    )
+                )
+
+                for network_event in network:
+                    if not events_are_temporally_related(
+                        file_event.timestamp,
+                        network_event.timestamp,
+                        self.time_window_seconds,
+                    ):
+                        continue
+
+                    file_network_difference = (
+                        self._time_difference_seconds(
+                            file_event.timestamp,
+                            network_event.timestamp,
+                        )
+                    )
+
+                    chains.append(
+                        {
+                            "relationship": (
+                                "process -> file -> network"
+                            ),
+                            "process": {
+                                "pid": process.pid,
+                                "ppid": process.ppid,
+                                "command": process.command,
+                                "timestamp": (
+                                    process.timestamp.isoformat()
+                                ),
+                            },
+                            "file": {
+                                "path": file_event.path,
+                                "event_type": (
+                                    file_event.event_type
+                                ),
+                                "timestamp": (
+                                    file_event.timestamp.isoformat()
+                                ),
+                            },
+                            "network": (
+                                network_event.to_dict()
+                            ),
+                            "time_differences_seconds": {
+                                "process_to_file": (
+                                    process_file_difference
+                                ),
+                                "file_to_network": (
+                                    file_network_difference
+                                ),
+                            },
+                        }
+                    )
+
+        if not chains:
+            return []
+
+        return [
+            BehaviorCorrelation(
+                behavior="process_file_network_activity",
+                severity="informational",
+                description=(
+                    "A process, filesystem event, and "
+                    "network event formed a temporally "
+                    "related behavioral chain."
+                ),
+                evidence=chains,
             )
         ]
