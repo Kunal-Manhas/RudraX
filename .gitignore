@@ -64,3 +64,8 @@ desktop.ini
 *.tmp
 *.temp
 *.swp
+
+# Runtime malware-analysis storage
+storage/samples/
+storage/results/
+storage/sandbox/
