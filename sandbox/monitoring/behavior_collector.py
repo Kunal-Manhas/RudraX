@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import threading
-import time
 
 from sandbox.manager.execution_evidence import (
     ExecutionEvidence,
@@ -97,12 +96,14 @@ class BehaviorCollector:
     ) -> BehaviorReport:
         """
         Execute a command while continuously collecting
-        process activity.
+        process and filesystem activity.
 
         The sandbox must already be running.
 
-        Process observations are collected in a background
-        polling thread while the command executes.
+        The filesystem baseline is captured before the
+        monitoring threads start so files created
+        immediately after execution begins are detected
+        as creation events.
         """
 
         if not command:
@@ -126,11 +127,22 @@ class BehaviorCollector:
             )
         )
 
+        # Capture the filesystem state before starting
+        # the monitoring threads and before execution.
+        file_baseline = self.file_monitor.snapshot(
+            container_name
+        )
+
         stop_event = threading.Event()
 
         process_holder: dict[
             str,
             list[ProcessEvent],
+        ] = {}
+
+        file_holder: dict[
+            str,
+            list[FileEvent],
         ] = {}
 
         monitor_error: dict[
@@ -148,9 +160,26 @@ class BehaviorCollector:
                     )
                 )
             except Exception as exc:
-                monitor_error["error"] = exc
+                monitor_error[
+                    "process"
+                ] = exc
 
-        monitor_thread = threading.Thread(
+        def monitor_files() -> None:
+            try:
+                file_holder["files"] = (
+                    self.file_monitor.collect_during(
+                        container_name=container_name,
+                        stop_event=stop_event,
+                        interval=interval,
+                        baseline=file_baseline,
+                    )
+                )
+            except Exception as exc:
+                monitor_error[
+                    "file"
+                ] = exc
+
+        process_thread = threading.Thread(
             target=monitor_processes,
             name=(
                 "sandbox-process-monitor-"
@@ -159,7 +188,17 @@ class BehaviorCollector:
             daemon=True,
         )
 
-        monitor_thread.start()
+        file_thread = threading.Thread(
+            target=monitor_files,
+            name=(
+                "sandbox-file-monitor-"
+                f"{sandbox_id}"
+            ),
+            daemon=True,
+        )
+
+        process_thread.start()
+        file_thread.start()
 
         try:
             execution = sandbox.execute_command(
@@ -170,25 +209,38 @@ class BehaviorCollector:
         finally:
             stop_event.set()
 
-            monitor_thread.join(
+            process_thread.join(
                 timeout=max(
                     2.0,
                     interval * 4,
                 )
             )
 
-        if "error" in monitor_error:
+            file_thread.join(
+                timeout=max(
+                    2.0,
+                    interval * 4,
+                )
+            )
+
+        if "process" in monitor_error:
             raise RuntimeError(
                 "Process monitoring failed."
-            ) from monitor_error["error"]
+            ) from monitor_error["process"]
+
+        if "file" in monitor_error:
+            raise RuntimeError(
+                "File monitoring failed."
+            ) from monitor_error["file"]
 
         processes = process_holder.get(
             "processes",
             [],
         )
 
-        files = self.file_monitor.collect(
-            container_name
+        files = file_holder.get(
+            "files",
+            [],
         )
 
         network = self.network_monitor.collect(
