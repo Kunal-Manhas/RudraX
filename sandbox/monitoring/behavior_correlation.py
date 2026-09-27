@@ -3,6 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from sandbox.monitoring.event_correlation import (
+    DEFAULT_TIME_WINDOW_SECONDS,
+    events_are_temporally_related,
+)
 from sandbox.monitoring.file_event import FileEvent
 from sandbox.monitoring.network_event import NetworkEvent
 from sandbox.monitoring.process_event import ProcessEvent
@@ -38,7 +42,45 @@ class BehaviorCorrelator:
 
     Correlations are evidence-based and do not
     determine whether a sample is malicious.
+
+    Events are correlated only when their timestamps
+    fall within the configured time window.
     """
+
+    def __init__(
+        self,
+        time_window_seconds: float = (
+            DEFAULT_TIME_WINDOW_SECONDS
+        ),
+    ) -> None:
+        if time_window_seconds < 0:
+            raise ValueError(
+                "Time window cannot be negative."
+            )
+
+        self.time_window_seconds = (
+            time_window_seconds
+        )
+
+    @staticmethod
+    def _time_difference_seconds(
+        first_timestamp,
+        second_timestamp,
+    ) -> float:
+        """
+        Return the absolute time difference between
+        two event timestamps in seconds.
+        """
+
+        return round(
+            abs(
+                (
+                    first_timestamp
+                    - second_timestamp
+                ).total_seconds()
+            ),
+            3,
+        )
 
     def correlate(
         self,
@@ -72,48 +114,62 @@ class BehaviorCorrelator:
         if not processes or not files:
             return []
 
-        process_evidence = [
-            {
-                "pid": process.pid,
-                "ppid": process.ppid,
-                "command": process.command,
-                "timestamp": (
-                    process.timestamp.isoformat()
-                ),
-            }
-            for process in processes
-        ]
+        related_pairs: list[dict[str, Any]] = []
 
-        file_evidence = [
-            {
-                "path": event.path,
-                "event_type": event.event_type,
-                "timestamp": (
-                    event.timestamp.isoformat()
-                ),
-            }
-            for event in files
-        ]
+        for process in processes:
+            for file_event in files:
+                if not events_are_temporally_related(
+                    process.timestamp,
+                    file_event.timestamp,
+                    self.time_window_seconds,
+                ):
+                    continue
+
+                time_difference = (
+                    self._time_difference_seconds(
+                        process.timestamp,
+                        file_event.timestamp,
+                    )
+                )
+
+                related_pairs.append(
+                    {
+                        "process": {
+                            "pid": process.pid,
+                            "ppid": process.ppid,
+                            "command": process.command,
+                            "timestamp": (
+                                process.timestamp.isoformat()
+                            ),
+                        },
+                        "file": {
+                            "path": file_event.path,
+                            "event_type": (
+                                file_event.event_type
+                            ),
+                            "timestamp": (
+                                file_event.timestamp.isoformat()
+                            ),
+                        },
+                        "time_difference_seconds": (
+                            time_difference
+                        ),
+                    }
+                )
+
+        if not related_pairs:
+            return []
 
         return [
             BehaviorCorrelation(
                 behavior="process_file_activity",
                 severity="informational",
                 description=(
-                    "A process was observed during an "
-                    "execution that also produced "
-                    "filesystem activity."
+                    "A process and filesystem event "
+                    "were observed within the configured "
+                    "temporal correlation window."
                 ),
-                evidence=[
-                    {
-                        "type": "processes",
-                        "items": process_evidence,
-                    },
-                    {
-                        "type": "files",
-                        "items": file_evidence,
-                    },
-                ],
+                evidence=related_pairs,
             )
         ]
 
@@ -125,41 +181,55 @@ class BehaviorCorrelator:
         if not processes or not network:
             return []
 
-        process_evidence = [
-            {
-                "pid": process.pid,
-                "ppid": process.ppid,
-                "command": process.command,
-                "timestamp": (
-                    process.timestamp.isoformat()
-                ),
-            }
-            for process in processes
-        ]
+        related_pairs: list[dict[str, Any]] = []
 
-        network_evidence = [
-            event.to_dict()
-            for event in network
-        ]
+        for process in processes:
+            for network_event in network:
+                if not events_are_temporally_related(
+                    process.timestamp,
+                    network_event.timestamp,
+                    self.time_window_seconds,
+                ):
+                    continue
+
+                time_difference = (
+                    self._time_difference_seconds(
+                        process.timestamp,
+                        network_event.timestamp,
+                    )
+                )
+
+                related_pairs.append(
+                    {
+                        "process": {
+                            "pid": process.pid,
+                            "ppid": process.ppid,
+                            "command": process.command,
+                            "timestamp": (
+                                process.timestamp.isoformat()
+                            ),
+                        },
+                        "network": (
+                            network_event.to_dict()
+                        ),
+                        "time_difference_seconds": (
+                            time_difference
+                        ),
+                    }
+                )
+
+        if not related_pairs:
+            return []
 
         return [
             BehaviorCorrelation(
                 behavior="process_network_activity",
                 severity="informational",
                 description=(
-                    "A process was observed during an "
-                    "execution that also produced "
-                    "network-related evidence."
+                    "A process and network event "
+                    "were observed within the configured "
+                    "temporal correlation window."
                 ),
-                evidence=[
-                    {
-                        "type": "processes",
-                        "items": process_evidence,
-                    },
-                    {
-                        "type": "network",
-                        "items": network_evidence,
-                    },
-                ],
+                evidence=related_pairs,
             )
         ]
