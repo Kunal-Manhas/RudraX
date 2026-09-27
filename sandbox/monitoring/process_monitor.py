@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import subprocess
+import threading
+import time
 from datetime import datetime, timezone
 
 from sandbox.monitoring.process_event import ProcessEvent
@@ -35,12 +37,56 @@ class ProcessMonitor:
             result.stdout
         )
 
+    def collect_during(
+        self,
+        container_name: str,
+        stop_event: threading.Event,
+        interval: float = 0.25,
+    ) -> list[ProcessEvent]:
+        """
+        Poll the container process list until stop_event
+        is set.
+
+        Returns unique processes observed while the
+        execution is running.
+        """
+
+        if interval <= 0:
+            raise ValueError(
+                "Interval must be greater than zero."
+            )
+
+        observed: dict[tuple[int, str], ProcessEvent] = {}
+
+        while not stop_event.is_set():
+            processes = self.collect(
+                container_name
+            )
+
+            for process in processes:
+                key = (
+                    process.pid,
+                    process.command,
+                )
+
+                if key not in observed:
+                    observed[key] = process
+
+            stop_event.wait(interval)
+
+        return list(
+            observed.values()
+        )
+
     def _parse_process_list(
         self,
         output: str,
     ) -> list[ProcessEvent]:
         processes: list[ProcessEvent] = []
-        timestamp = datetime.now(timezone.utc)
+
+        timestamp = datetime.now(
+            timezone.utc
+        )
 
         lines = output.splitlines()
 

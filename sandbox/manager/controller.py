@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -12,6 +13,7 @@ from sandbox.manager.lifecycle import (
 from sandbox.monitoring.behavior_collector import BehaviorCollector
 from sandbox.monitoring.behavior_report import BehaviorReport
 from sandbox.monitoring.behavior_storage import BehaviorStorage
+from sandbox.monitoring.process_event import ProcessEvent
 
 
 MAX_COMMAND_ARGUMENTS = 16
@@ -33,21 +35,11 @@ class SandboxController:
         if self.behavior_storage is None:
             self.behavior_storage = BehaviorStorage()
 
-    def create(
-        self,
-        sample_path: str,
-    ) -> str:
-        return self.lifecycle.create(
-            sample_path
-        )
+    def create(self, sample_path: str) -> str:
+        return self.lifecycle.create(sample_path)
 
-    def start(
-        self,
-        sandbox_id: str,
-    ) -> None:
-        self.lifecycle.start(
-            sandbox_id
-        )
+    def start(self, sandbox_id: str) -> None:
+        self.lifecycle.start(sandbox_id)
 
     def copy_sample(
         self,
@@ -88,20 +80,20 @@ class SandboxController:
 
         if len(command) > MAX_COMMAND_ARGUMENTS:
             raise ValueError(
-                f"Command cannot contain more than "
+                "Command cannot contain more than "
                 f"{MAX_COMMAND_ARGUMENTS} arguments."
             )
 
         for argument in command:
             if not isinstance(argument, str):
                 raise ValueError(
-                    "Every command argument must be "
-                    "a string."
+                    "Every command argument must "
+                    "be a string."
                 )
 
             if len(argument) > MAX_ARGUMENT_LENGTH:
                 raise ValueError(
-                    f"Command arguments cannot exceed "
+                    "Command arguments cannot exceed "
                     f"{MAX_ARGUMENT_LENGTH} characters."
                 )
 
@@ -116,7 +108,7 @@ class SandboxController:
             <= MAX_TIMEOUT_SECONDS
         ):
             raise ValueError(
-                f"Timeout must be between "
+                "Timeout must be between "
                 f"{MIN_TIMEOUT_SECONDS} and "
                 f"{MAX_TIMEOUT_SECONDS} seconds."
             )
@@ -127,11 +119,6 @@ class SandboxController:
         command: list[str] | None = None,
         timeout: int = 10,
     ) -> SandboxResult:
-        """
-        Execute the sandbox using either the lifecycle's
-        default command or a validated configurable command.
-        """
-
         if command is None:
             return self.lifecycle.execute(
                 sandbox_id
@@ -160,21 +147,11 @@ class SandboxController:
             timeout=timeout,
         )
 
-    def stop(
-        self,
-        sandbox_id: str,
-    ) -> None:
-        self.lifecycle.stop(
-            sandbox_id
-        )
+    def stop(self, sandbox_id: str) -> None:
+        self.lifecycle.stop(sandbox_id)
 
-    def destroy(
-        self,
-        sandbox_id: str,
-    ) -> None:
-        self.lifecycle.destroy(
-            sandbox_id
-        )
+    def destroy(self, sandbox_id: str) -> None:
+        self.lifecycle.destroy(sandbox_id)
 
     def collect_behavior(
         self,
@@ -182,8 +159,8 @@ class SandboxController:
         container_name: str,
         execution: ExecutionEvidence | None = None,
         network_events: list[dict] | None = None,
-        file_events=None,
-        process_events=None,
+        file_events: list | None = None,
+        process_events: list[ProcessEvent] | None = None,
     ) -> BehaviorReport:
         if self.behavior_collector is None:
             raise RuntimeError(
@@ -225,6 +202,10 @@ class SandboxController:
             sample_path
         )
 
+        process_stop_event = threading.Event()
+
+        monitor_thread: threading.Thread | None = None
+
         try:
             self.start(
                 sandbox_id
@@ -235,10 +216,8 @@ class SandboxController:
                 sample_path,
             )
 
-            container_name = (
-                self._get_container_name(
-                    sandbox_id
-                )
+            container_name = self._get_container_name(
+                sandbox_id
             )
 
             if self.behavior_collector is None:
@@ -254,17 +233,43 @@ class SandboxController:
                 self.behavior_collector.process_monitor
             )
 
-            files_before = (
-                file_monitor.snapshot(
-                    container_name
-                )
+            files_before = file_monitor.snapshot(
+                container_name
             )
 
-            processes_before = (
-                process_monitor.collect(
-                    container_name
-                )
+            processes_before = process_monitor.collect(
+                container_name
             )
+
+            live_processes: list[ProcessEvent] = []
+            monitor_error: list[Exception] = []
+
+            def monitor_processes() -> None:
+                try:
+                    observed = (
+                        process_monitor.collect_during(
+                            container_name,
+                            process_stop_event,
+                            interval=0.25,
+                        )
+                    )
+
+                    live_processes.extend(
+                        observed
+                    )
+
+                except Exception as exc:
+                    monitor_error.append(
+                        exc
+                    )
+
+            monitor_thread = threading.Thread(
+                target=monitor_processes,
+                name="sandbox-process-monitor",
+                daemon=True,
+            )
+
+            monitor_thread.start()
 
             result = self.execute(
                 sandbox_id,
@@ -272,42 +277,61 @@ class SandboxController:
                 timeout=timeout,
             )
 
+            process_stop_event.set()
+
+            monitor_thread.join(
+                timeout=3
+            )
+
+            if monitor_thread.is_alive():
+                return SandboxResult(
+                    sandbox_id=sandbox_id,
+                    status=SandboxStatus.FAILED,
+                    error=(
+                        "Process monitoring thread "
+                        "did not stop cleanly."
+                    ),
+                )
+
+            if monitor_error:
+                return SandboxResult(
+                    sandbox_id=sandbox_id,
+                    status=SandboxStatus.FAILED,
+                    error=(
+                        "Process monitoring failed: "
+                        f"{monitor_error[0]}"
+                    ),
+                )
+
             if result.status != SandboxStatus.COMPLETED:
                 return result
 
-            files_after = (
-                file_monitor.snapshot(
-                    container_name
-                )
+            files_after = file_monitor.snapshot(
+                container_name
             )
 
-            processes_after = (
-                process_monitor.collect(
-                    container_name
-                )
+            processes_after = process_monitor.collect(
+                container_name
             )
 
-            file_events = (
-                file_monitor.compare(
-                    files_before,
-                    files_after,
-                )
+            file_events = file_monitor.compare(
+                files_before,
+                files_after,
             )
 
             process_events = (
-                process_monitor.compare(
+                self._merge_process_events(
                     processes_before,
                     processes_after,
+                    live_processes,
                 )
             )
 
             execution_evidence = None
 
             if result.result:
-                evidence_data = (
-                    result.result.get(
-                        "execution_evidence"
-                    )
+                evidence_data = result.result.get(
+                    "execution_evidence"
                 )
 
                 if isinstance(
@@ -365,6 +389,13 @@ class SandboxController:
             )
 
         finally:
+            process_stop_event.set()
+
+            if monitor_thread is not None:
+                monitor_thread.join(
+                    timeout=3
+                )
+
             try:
                 self.stop(
                     sandbox_id
@@ -374,58 +405,99 @@ class SandboxController:
                     sandbox_id
                 )
 
+    @staticmethod
+    def _merge_process_events(
+        before: list[ProcessEvent],
+        after: list[ProcessEvent],
+        observed: list[ProcessEvent],
+    ) -> list[ProcessEvent]:
+        before_pids = {
+            process.pid
+            for process in before
+        }
+
+        merged: dict[
+            tuple[int, str],
+            ProcessEvent,
+        ] = {}
+
+        for process in observed:
+            if process.pid in before_pids:
+                continue
+
+            merged[
+                (
+                    process.pid,
+                    process.command,
+                )
+            ] = process
+
+        for process in after:
+            if process.pid in before_pids:
+                continue
+
+            merged[
+                (
+                    process.pid,
+                    process.command,
+                )
+            ] = process
+
+        return list(
+            merged.values()
+        )
+
     def _get_container_name(
         self,
         sandbox_id: str,
     ) -> str:
-        lifecycle = self.lifecycle
-
-        containers = getattr(
-            lifecycle,
-            "_containers",
-            {},
+        get_container = getattr(
+            self.lifecycle,
+            "_get_container",
+            None,
         )
 
-        try:
-            return containers[
-                sandbox_id
-            ]
-        except KeyError as exc:
+        if get_container is None:
             raise RuntimeError(
-                "Container name could not be resolved."
-            ) from exc
+                "Sandbox lifecycle does not expose "
+                "container lookup."
+            )
+
+        return get_container(
+            sandbox_id
+        )
 
     @staticmethod
     def _build_execution_evidence(
-        data: dict,
+        evidence_data: dict,
     ) -> ExecutionEvidence:
         return ExecutionEvidence(
-            command=data.get(
+            command=evidence_data.get(
                 "command",
                 [],
             ),
             start_time=datetime.fromisoformat(
-                data["start_time"]
+                evidence_data["start_time"]
             ),
             end_time=datetime.fromisoformat(
-                data["end_time"]
+                evidence_data["end_time"]
             ),
-            exit_code=data.get(
+            exit_code=evidence_data.get(
                 "exit_code"
             ),
-            stdout=data.get(
+            stdout=evidence_data.get(
                 "stdout",
                 "",
             ),
-            stderr=data.get(
+            stderr=evidence_data.get(
                 "stderr",
                 "",
             ),
-            timed_out=data.get(
+            timed_out=evidence_data.get(
                 "timed_out",
                 False,
             ),
-            metadata=data.get(
+            metadata=evidence_data.get(
                 "metadata",
                 {},
             ),
