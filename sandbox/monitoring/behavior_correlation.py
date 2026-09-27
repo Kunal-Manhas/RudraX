@@ -12,6 +12,11 @@ from sandbox.monitoring.network_event import NetworkEvent
 from sandbox.monitoring.process_event import ProcessEvent
 
 
+PROCESS_FILE_CONFIDENCE = 0.50
+PROCESS_NETWORK_CONFIDENCE = 0.50
+PROCESS_FILE_NETWORK_CONFIDENCE = 0.80
+
+
 @dataclass
 class BehaviorCorrelation:
     """
@@ -188,7 +193,7 @@ class BehaviorCorrelator:
                     "were observed within the configured "
                     "temporal correlation window."
                 ),
-                confidence=0.50,
+                confidence=PROCESS_FILE_CONFIDENCE,
                 evidence=related_pairs,
             )
         ]
@@ -255,7 +260,7 @@ class BehaviorCorrelator:
                     "were observed within the configured "
                     "temporal correlation window."
                 ),
-                confidence=0.50,
+                confidence=PROCESS_NETWORK_CONFIDENCE,
                 evidence=related_pairs,
             )
         ]
@@ -363,7 +368,9 @@ class BehaviorCorrelator:
                     "network event formed a temporally "
                     "related behavioral chain."
                 ),
-                confidence=0.80,
+                confidence=(
+                    PROCESS_FILE_NETWORK_CONFIDENCE
+                ),
                 evidence=chains,
             )
         ]
