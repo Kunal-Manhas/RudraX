@@ -3,25 +3,22 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from sandbox.manager.execution_evidence import (
-    ExecutionEvidence,
-)
+from sandbox.manager.execution_evidence import ExecutionEvidence
 from sandbox.monitoring.file_event import FileEvent
 from sandbox.monitoring.network_event import NetworkEvent
 from sandbox.monitoring.process_event import ProcessEvent
+from sandbox.monitoring.process_tree import ProcessTreeBuilder
 
 
 @dataclass
 class BehaviorReport:
-    """
-    Unified behavioral evidence collected from
-    one sandbox analysis.
-    """
-
     execution: list[ExecutionEvidence] = field(
         default_factory=list
     )
     processes: list[ProcessEvent] = field(
+        default_factory=list
+    )
+    process_tree: list[dict[str, Any]] = field(
         default_factory=list
     )
     files: list[FileEvent] = field(
@@ -32,20 +29,23 @@ class BehaviorReport:
     )
 
     def to_dict(self) -> dict[str, Any]:
-        """
-        Convert the complete behavioral report
-        into a JSON-serializable dictionary.
-        """
+        process_tree = self.process_tree
+
+        if not process_tree and self.processes:
+            process_tree = ProcessTreeBuilder().build(
+                self.processes
+            )
 
         return {
             "execution": [
-                evidence.to_dict()
-                for evidence in self.execution
+                event.to_dict()
+                for event in self.execution
             ],
             "processes": [
                 event.to_dict()
                 for event in self.processes
             ],
+            "process_tree": process_tree,
             "files": [
                 event.to_dict()
                 for event in self.files
