@@ -163,6 +163,10 @@ class BehaviorCorrelator:
                         "time_difference_seconds": (
                             time_difference
                         ),
+                        "time_window_seconds": (
+                            self.time_window_seconds
+                        ),
+                        "event_count": 2,
                     }
                 )
 
@@ -225,6 +229,10 @@ class BehaviorCorrelator:
                         "time_difference_seconds": (
                             time_difference
                         ),
+                        "time_window_seconds": (
+                            self.time_window_seconds
+                        ),
+                        "event_count": 2,
                     }
                 )
 
@@ -328,6 +336,10 @@ class BehaviorCorrelator:
                                     file_network_difference
                                 ),
                             },
+                            "time_window_seconds": (
+                                self.time_window_seconds
+                            ),
+                            "event_count": 3,
                         }
                     )
 
