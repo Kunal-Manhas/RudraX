@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sandbox.manager.execution_evidence import ExecutionEvidence
+from sandbox.monitoring.behavior_correlation import (
+    BehaviorCorrelator,
+)
 from sandbox.monitoring.file_event import FileEvent
 from sandbox.monitoring.network_event import NetworkEvent
 from sandbox.monitoring.process_event import ProcessEvent
@@ -27,6 +30,9 @@ class BehaviorReport:
     network: list[NetworkEvent] = field(
         default_factory=list
     )
+    correlations: list[dict[str, Any]] = field(
+        default_factory=list
+    )
 
     def to_dict(self) -> dict[str, Any]:
         process_tree = self.process_tree
@@ -35,6 +41,25 @@ class BehaviorReport:
             process_tree = ProcessTreeBuilder().build(
                 self.processes
             )
+
+        correlations = self.correlations
+
+        if not correlations:
+            correlator = BehaviorCorrelator()
+
+            generated_correlations = (
+                correlator.correlate(
+                    processes=self.processes,
+                    files=self.files,
+                    network=self.network,
+                )
+            )
+
+            correlations = [
+                correlation.to_dict()
+                for correlation
+                in generated_correlations
+            ]
 
         return {
             "execution": [
@@ -54,4 +79,5 @@ class BehaviorReport:
                 event.to_dict()
                 for event in self.network
             ],
+            "correlations": correlations,
         }
