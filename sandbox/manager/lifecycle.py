@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from sandbox.manager.execution_evidence import (
+    ExecutionEvidence,
+)
+
 
 class SandboxStatus(str, Enum):
     CREATED = "created"
@@ -21,32 +25,42 @@ class SandboxResult:
     exit_code: int | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
+    execution_evidence: ExecutionEvidence | None = None
 
 
 class SandboxLifecycle(ABC):
-    """
-    Generic lifecycle contract for an isolated analysis sandbox.
-
-    Implementations may use Docker, a VM, CAPE, KVM/libvirt,
-    or another isolated execution backend.
-    """
 
     @abstractmethod
-    def create(self, sample_path: str) -> str:
-        """Create an isolated sandbox for a sample."""
+    def create(
+        self,
+        sample_path: str,
+    ) -> str:
+        ...
 
     @abstractmethod
-    def start(self, sandbox_id: str) -> None:
-        """Start the sandbox."""
+    def start(
+        self,
+        sandbox_id: str,
+    ) -> None:
+        ...
 
     @abstractmethod
-    def execute(self, sandbox_id: str) -> SandboxResult:
-        """Execute the sample and collect results."""
+    def execute(
+        self,
+        sandbox_id: str,
+    ) -> SandboxResult:
+        ...
 
     @abstractmethod
-    def stop(self, sandbox_id: str) -> None:
-        """Stop a running sandbox."""
+    def stop(
+        self,
+        sandbox_id: str,
+    ) -> None:
+        ...
 
     @abstractmethod
-    def destroy(self, sandbox_id: str) -> None:
-        """Destroy the sandbox and clean up resources."""
+    def destroy(
+        self,
+        sandbox_id: str,
+    ) -> None:
+        ...

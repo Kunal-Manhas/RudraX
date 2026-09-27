@@ -3,24 +3,13 @@ from __future__ import annotations
 from sandbox.manager.execution_evidence import (
     ExecutionEvidence,
 )
-from sandbox.monitoring.behavior_report import (
-    BehaviorReport,
-)
-from sandbox.monitoring.file_event import (
-    FileEvent,
-)
-from sandbox.monitoring.file_monitor import (
-    FileMonitor,
-)
-from sandbox.monitoring.network_monitor import (
-    NetworkMonitor,
-)
-from sandbox.monitoring.process_event import (
-    ProcessEvent,
-)
-from sandbox.monitoring.process_monitor import (
-    ProcessMonitor,
-)
+from sandbox.manager.lifecycle import SandboxResult
+from sandbox.monitoring.behavior_report import BehaviorReport
+from sandbox.monitoring.file_event import FileEvent
+from sandbox.monitoring.file_monitor import FileMonitor
+from sandbox.monitoring.network_monitor import NetworkMonitor
+from sandbox.monitoring.process_event import ProcessEvent
+from sandbox.monitoring.process_monitor import ProcessMonitor
 
 
 class BehaviorCollector:
@@ -37,7 +26,7 @@ class BehaviorCollector:
     def collect(
         self,
         container_name: str,
-        execution: ExecutionEvidence | None = None,
+        sandbox_result: SandboxResult | None = None,
         network_events: list[dict] | None = None,
         file_events: list[FileEvent] | None = None,
         process_events: list[ProcessEvent] | None = None,
@@ -45,6 +34,9 @@ class BehaviorCollector:
         """
         Collect process, filesystem, network, and
         execution evidence.
+
+        sandbox_result provides execution evidence
+        produced by the sandbox lifecycle.
 
         file_events and process_events can contain
         activity detected during sandbox execution.
@@ -68,10 +60,16 @@ class BehaviorCollector:
             network_events or []
         )
 
-        executions = []
+        executions: list[ExecutionEvidence] = []
 
-        if execution is not None:
-            executions.append(execution)
+        if (
+            sandbox_result is not None
+            and sandbox_result.execution_evidence
+            is not None
+        ):
+            executions.append(
+                sandbox_result.execution_evidence
+            )
 
         return BehaviorReport(
             execution=executions,

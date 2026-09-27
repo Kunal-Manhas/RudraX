@@ -40,6 +40,7 @@ class DockerSandboxLifecycle(SandboxLifecycle):
             )
 
         sandbox_id = str(uuid.uuid4())
+
         container_name = (
             f"malware-analysis-sandbox-{sandbox_id}"
         )
@@ -254,6 +255,7 @@ class DockerSandboxLifecycle(SandboxLifecycle):
                     evidence.to_dict()
             },
             error=error,
+            execution_evidence=evidence,
         )
 
     def execute_sample(
@@ -274,13 +276,11 @@ class DockerSandboxLifecycle(SandboxLifecycle):
             timeout=timeout,
         )
 
-
-    
     def execute(
         self,
         sandbox_id: str,
     ) -> SandboxResult:
-         return self.execute_command(
+        return self.execute_command(
             sandbox_id,
             [
                 "sh",
@@ -339,6 +339,19 @@ class DockerSandboxLifecycle(SandboxLifecycle):
             sandbox_id,
             None,
         )
+
+    def get_container_name(
+        self,
+        sandbox_id: str,
+    ) -> str:
+        """
+        Return the Docker container name associated
+        with a sandbox ID.
+
+        Monitoring components use this name when
+        communicating with the Docker runtime.
+        """
+        return self._get_container(sandbox_id)
 
     def _get_container(
         self,
