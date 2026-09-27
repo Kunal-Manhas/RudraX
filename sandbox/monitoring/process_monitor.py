@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import subprocess
 import threading
-import time
 from datetime import datetime, timezone
 
 from sandbox.monitoring.process_event import ProcessEvent
@@ -44,24 +43,31 @@ class ProcessMonitor:
         interval: float = 0.25,
     ) -> list[ProcessEvent]:
         """
-        Poll the container process list until stop_event
-        is set.
+        Poll the container process list until
+        stop_event is set.
 
-        Returns unique processes observed while the
+        Returns unique processes observed while
         execution is running.
         """
-
         if interval <= 0:
             raise ValueError(
                 "Interval must be greater than zero."
             )
 
-        observed: dict[tuple[int, str], ProcessEvent] = {}
+        observed: dict[
+            tuple[int, str],
+            ProcessEvent,
+        ] = {}
 
         while not stop_event.is_set():
-            processes = self.collect(
-                container_name
-            )
+            try:
+                processes = self.collect(
+                    container_name
+                )
+            except RuntimeError:
+                if stop_event.is_set():
+                    break
+                raise
 
             for process in processes:
                 key = (
@@ -74,9 +80,7 @@ class ProcessMonitor:
 
             stop_event.wait(interval)
 
-        return list(
-            observed.values()
-        )
+        return list(observed.values())
 
     def _parse_process_list(
         self,
@@ -135,12 +139,6 @@ class ProcessMonitor:
         before: list[ProcessEvent],
         after: list[ProcessEvent],
     ) -> list[ProcessEvent]:
-        """
-        Return processes that appear in the after
-        snapshot but were not present in the before
-        snapshot.
-        """
-
         before_pids = {
             process.pid
             for process in before

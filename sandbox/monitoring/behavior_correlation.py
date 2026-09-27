@@ -78,11 +78,6 @@ class BehaviorCorrelator:
         first_timestamp,
         second_timestamp,
     ) -> float:
-        """
-        Return the absolute time difference between
-        two event timestamps in seconds.
-        """
-
         return round(
             abs(
                 (
@@ -93,6 +88,291 @@ class BehaviorCorrelator:
             3,
         )
 
+    @staticmethod
+    def _is_infrastructure_process(
+        process: ProcessEvent,
+    ) -> bool:
+        """
+        Identify processes created by the current
+        sandbox runtime rather than sample activity.
+
+        Infrastructure processes remain available in
+        raw process evidence but are excluded from
+        behavioral correlations.
+        """
+
+        command = process.command.strip()
+
+        if process.pid == 1:
+            return True
+
+        if command == "runc init":
+            return True
+
+        if command.startswith(
+            "{runc:"
+        ) and "runc init" in command:
+            return True
+
+        return False
+
+    @classmethod
+    def _filter_behavior_processes(
+        cls,
+        processes: list[ProcessEvent],
+    ) -> list[ProcessEvent]:
+        return [
+            process
+            for process in processes
+            if not cls._is_infrastructure_process(
+                process
+            )
+        ]
+
+    @staticmethod
+    def _deduplicate_process_file_pairs(
+        pairs: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """
+        Deduplicate process -> file observations.
+
+        Multiple process observations can represent the
+        same PID interacting with the same file during
+        one execution. Keep the observation with the
+        smallest temporal distance to the file event.
+        """
+
+        best_pairs: dict[
+            tuple[int, str, str],
+            dict[str, Any],
+        ] = {}
+
+        for pair in pairs:
+            process = pair.get(
+                "process",
+                {},
+            )
+
+            file_data = pair.get(
+                "file",
+                {},
+            )
+
+            key = (
+                int(process.get("pid", -1)),
+                str(
+                    file_data.get(
+                        "path",
+                        "",
+                    )
+                ),
+                str(
+                    file_data.get(
+                        "event_type",
+                        "",
+                    )
+                ),
+            )
+
+            existing = best_pairs.get(key)
+
+            if existing is None:
+                best_pairs[key] = pair
+                continue
+
+            current_difference = float(
+                pair.get(
+                    "time_difference_seconds",
+                    float("inf"),
+                )
+            )
+
+            existing_difference = float(
+                existing.get(
+                    "time_difference_seconds",
+                    float("inf"),
+                )
+            )
+
+            if current_difference < existing_difference:
+                best_pairs[key] = pair
+
+        return list(
+            best_pairs.values()
+        )
+
+    @staticmethod
+    def _deduplicate_process_network_pairs(
+        pairs: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """
+        Deduplicate process -> network observations.
+
+        Multiple observations of the same PID and network
+        destination are represented by the closest
+        temporal observation.
+        """
+
+        best_pairs: dict[
+            tuple[int, str | None, int | None, str | None],
+            dict[str, Any],
+        ] = {}
+
+        for pair in pairs:
+            process = pair.get(
+                "process",
+                {},
+            )
+
+            network = pair.get(
+                "network",
+                {},
+            )
+
+            key = (
+                int(process.get("pid", -1)),
+                network.get("destination"),
+                network.get("port"),
+                network.get("protocol"),
+            )
+
+            existing = best_pairs.get(key)
+
+            if existing is None:
+                best_pairs[key] = pair
+                continue
+
+            current_difference = float(
+                pair.get(
+                    "time_difference_seconds",
+                    float("inf"),
+                )
+            )
+
+            existing_difference = float(
+                existing.get(
+                    "time_difference_seconds",
+                    float("inf"),
+                )
+            )
+
+            if current_difference < existing_difference:
+                best_pairs[key] = pair
+
+        return list(
+            best_pairs.values()
+        )
+
+    @staticmethod
+    def _deduplicate_process_file_network_chains(
+        chains: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """
+        Deduplicate process -> file -> network chains
+        using process PID, file path, network destination,
+        port, and protocol as the relationship identity.
+        """
+
+        best_chains: dict[
+            tuple[
+                int,
+                str,
+                str,
+                str | None,
+                int | None,
+                str | None,
+            ],
+            dict[str, Any],
+        ] = {}
+
+        for chain in chains:
+            process = chain.get(
+                "process",
+                {},
+            )
+
+            file_data = chain.get(
+                "file",
+                {},
+            )
+
+            network = chain.get(
+                "network",
+                {},
+            )
+
+            key = (
+                int(process.get("pid", -1)),
+                str(
+                    file_data.get(
+                        "path",
+                        "",
+                    )
+                ),
+                str(
+                    file_data.get(
+                        "event_type",
+                        "",
+                    )
+                ),
+                network.get("destination"),
+                network.get("port"),
+                network.get("protocol"),
+            )
+
+            existing = best_chains.get(key)
+
+            if existing is None:
+                best_chains[key] = chain
+                continue
+
+            current_differences = chain.get(
+                "time_differences_seconds",
+                {},
+            )
+
+            existing_differences = existing.get(
+                "time_differences_seconds",
+                {},
+            )
+
+            current_total = (
+                float(
+                    current_differences.get(
+                        "process_to_file",
+                        float("inf"),
+                    )
+                )
+                + float(
+                    current_differences.get(
+                        "file_to_network",
+                        float("inf"),
+                    )
+                )
+            )
+
+            existing_total = (
+                float(
+                    existing_differences.get(
+                        "process_to_file",
+                        float("inf"),
+                    )
+                )
+                + float(
+                    existing_differences.get(
+                        "file_to_network",
+                        float("inf"),
+                    )
+                )
+            )
+
+            if current_total < existing_total:
+                best_chains[key] = chain
+
+        return list(
+            best_chains.values()
+        )
+
     def correlate(
         self,
         processes: list[ProcessEvent],
@@ -101,23 +381,29 @@ class BehaviorCorrelator:
     ) -> list[BehaviorCorrelation]:
         correlations: list[BehaviorCorrelation] = []
 
+        behavior_processes = (
+            self._filter_behavior_processes(
+                processes
+            )
+        )
+
         correlations.extend(
             self._correlate_process_file_activity(
-                processes,
+                behavior_processes,
                 files,
             )
         )
 
         correlations.extend(
             self._correlate_process_network_activity(
-                processes,
+                behavior_processes,
                 network,
             )
         )
 
         correlations.extend(
             self._correlate_process_file_network_activity(
-                processes,
+                behavior_processes,
                 files,
                 network,
             )
@@ -180,6 +466,12 @@ class BehaviorCorrelator:
                         "event_count": 2,
                     }
                 )
+
+        related_pairs = (
+            self._deduplicate_process_file_pairs(
+                related_pairs
+            )
+        )
 
         if not related_pairs:
             return []
@@ -248,6 +540,12 @@ class BehaviorCorrelator:
                     }
                 )
 
+        related_pairs = (
+            self._deduplicate_process_network_pairs(
+                related_pairs
+            )
+        )
+
         if not related_pairs:
             return []
 
@@ -271,15 +569,6 @@ class BehaviorCorrelator:
         files: list[FileEvent],
         network: list[NetworkEvent],
     ) -> list[BehaviorCorrelation]:
-        """
-        Correlate process, file, and network events
-        into one higher-level behavioral chain.
-
-        A chain is created only when:
-        - the process is temporally related to the file
-        - the file is temporally related to the network event
-        """
-
         if not processes or not files or not network:
             return []
 
@@ -355,6 +644,12 @@ class BehaviorCorrelator:
                             "event_count": 3,
                         }
                     )
+
+        chains = (
+            self._deduplicate_process_file_network_chains(
+                chains
+            )
+        )
 
         if not chains:
             return []
