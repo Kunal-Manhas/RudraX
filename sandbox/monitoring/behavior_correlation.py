@@ -17,11 +17,16 @@ class BehaviorCorrelation:
     """
     Represents a higher-level behavior derived from
     multiple sandbox evidence sources.
+
+    Confidence represents the strength of the
+    observed correlation pattern. It is not a
+    probability that the sample is malicious.
     """
 
     behavior: str
     severity: str
     description: str
+    confidence: float = 0.0
     evidence: list[dict[str, Any]] = field(
         default_factory=list
     )
@@ -31,6 +36,7 @@ class BehaviorCorrelation:
             "behavior": self.behavior,
             "severity": self.severity,
             "description": self.description,
+            "confidence": self.confidence,
             "evidence": self.evidence,
         }
 
@@ -182,6 +188,7 @@ class BehaviorCorrelator:
                     "were observed within the configured "
                     "temporal correlation window."
                 ),
+                confidence=0.50,
                 evidence=related_pairs,
             )
         ]
@@ -248,6 +255,7 @@ class BehaviorCorrelator:
                     "were observed within the configured "
                     "temporal correlation window."
                 ),
+                confidence=0.50,
                 evidence=related_pairs,
             )
         ]
@@ -355,6 +363,7 @@ class BehaviorCorrelator:
                     "network event formed a temporally "
                     "related behavioral chain."
                 ),
+                confidence=0.80,
                 evidence=chains,
             )
         ]
