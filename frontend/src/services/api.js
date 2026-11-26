@@ -1,7 +1,36 @@
 const API_BASE = "/api/v1";
+const origin = import.meta.env?.VITE_API_ORIGIN || "";
+let accessToken = "";
+
+export const cloudMode = Boolean(origin);
+
+export function setCloudAccessToken(token) {
+  accessToken = token;
+}
+
+export function makeApiFetch(apiOrigin, getToken) {
+  const backend = apiOrigin ? new URL(apiOrigin) : null;
+  if (backend && (backend.protocol !== "https:" || backend.username ||
+      backend.password || backend.pathname !== "/" || backend.search || backend.hash)) {
+    throw new Error("VITE_API_ORIGIN must be an HTTPS origin.");
+  }
+  return (path, options = {}) => {
+    if (!path.startsWith(API_BASE + "/")) throw new Error("Invalid API path.");
+    const headers = new Headers(options.headers);
+    if (backend && getToken()) headers.set("Authorization", "Bearer " + getToken());
+    return fetch((backend?.origin || "") + path, {
+      ...options,
+      headers,
+      redirect: "error",
+      signal: options.signal ?? AbortSignal.timeout(90000),
+    });
+  };
+}
+
+export const apiFetch = makeApiFetch(origin, () => accessToken);
 
 export async function getGhidraEvidence(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/evidence`
   );
 
@@ -20,7 +49,7 @@ export async function getGhidraEvidence(analysisId) {
 }
 
 export async function getStaticAnalysis(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/static`
   );
 
@@ -39,7 +68,7 @@ export async function getStaticAnalysis(analysisId) {
 }
 
 export async function getRiskAssessment(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/risk`
   );
 
@@ -58,7 +87,7 @@ export async function getRiskAssessment(analysisId) {
 }
 
 export async function getDynamicBehavior(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/behavior`
   );
 
@@ -77,7 +106,7 @@ export async function getDynamicBehavior(analysisId) {
 }
 
 export async function getBehaviorRisk(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/behavior-risk`
   );
 
@@ -121,7 +150,7 @@ export function formatBehaviorRisk(risk) {
 }
 
 export async function getAnalysisStatus(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}`
   );
 
@@ -140,7 +169,7 @@ export async function getAnalysisStatus(analysisId) {
 }
 
 export async function getAnalysisReport(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(
       analysisId
     )}/report`
@@ -161,7 +190,7 @@ export async function getAnalysisReport(analysisId) {
 }
 
 export async function getAnalysisIOCs(analysisId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/iocs`
   );
 
@@ -180,7 +209,7 @@ export async function getAnalysisIOCs(analysisId) {
 }
 
 export async function enrichAnalysisIOC(analysisId, iocId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/iocs/${encodeURIComponent(iocId)}/enrich`,
     {
       method: "POST",
@@ -207,7 +236,7 @@ export async function compareAnalyses(baselineId, currentId) {
     current_id: currentId,
   });
 
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/comparisons/analyses?${params.toString()}`
   );
   const data = await response.json().catch(() => ({}));
@@ -225,7 +254,7 @@ export async function compareAnalyses(baselineId, currentId) {
 
 export async function findRelatedSamples(analysisId, limit = 20) {
   const params = new URLSearchParams({ limit: String(limit) });
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE}/comparisons/samples/${encodeURIComponent(analysisId)}/related?${params.toString()}`
   );
   const data = await response.json().catch(() => ({}));

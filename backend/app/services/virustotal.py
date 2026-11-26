@@ -10,13 +10,14 @@ from urllib.parse import quote, urlparse
 import requests
 
 from backend.app.core.config import settings
+from backend.app.services.providers import ProviderError
 
 
 VT_BASE_URL = "https://www.virustotal.com/api/v3"
 REQUEST_TIMEOUT = 20
 
 
-class VirusTotalError(Exception):
+class VirusTotalError(ProviderError):
     """Raised when VirusTotal lookup fails."""
 
 
@@ -25,9 +26,9 @@ class VirusTotalError(Exception):
 # =========================================================
 
 def _get_headers() -> dict:
-    if not settings.virustotal_api_key:
+    if settings.threat_intel_provider != "virustotal" or not settings.virustotal_api_key:
         raise VirusTotalError(
-            "VirusTotal API key is not configured."
+            "VirusTotal is unavailable.", code="unavailable"
         )
 
     return {
@@ -49,17 +50,18 @@ def _request_report(endpoint: str, value: str) -> dict:
         response = requests.get(
             f"{VT_BASE_URL}/{endpoint}",
             headers=headers,
-            timeout=REQUEST_TIMEOUT,
+            timeout=(5, REQUEST_TIMEOUT),
+            allow_redirects=False,
         )
 
     except requests.Timeout as exc:
         raise VirusTotalError(
-            "VirusTotal request timed out."
+            "VirusTotal request timed out.", code="timeout", retryable=True
         ) from exc
 
     except requests.RequestException as exc:
         raise VirusTotalError(
-            "Could not connect to VirusTotal."
+            "Could not connect to VirusTotal.", code="unavailable", retryable=True
         ) from exc
 
     if response.status_code == 404:
@@ -88,10 +90,10 @@ def _request_report(endpoint: str, value: str) -> dict:
     if response.status_code == 429:
         raise VirusTotalError(
             "VirusTotal rate limit reached. "
-            "Try again later."
+            "Try again later.", code="rate_limited", retryable=True
         )
 
-    if not response.ok:
+    if not 200 <= response.status_code < 300:
         raise VirusTotalError(
             f"VirusTotal returned HTTP "
             f"{response.status_code}."

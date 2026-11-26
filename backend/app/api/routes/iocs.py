@@ -217,10 +217,10 @@ def enrich_analysis_ioc(
     except VirusTotalError as exc:
         ioc.enrichment_status = "failed"
         db.commit()
-
+        response_status = {"rate_limited": 429, "unavailable": 503, "timeout": 504}
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
+            status_code=response_status.get(exc.code, 502),
+            detail=str(exc) if exc.code == "failed" else {"message": str(exc), "code": exc.code},
         ) from exc
 
     except Exception as exc:

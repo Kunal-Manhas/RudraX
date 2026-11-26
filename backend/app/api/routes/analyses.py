@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
 from backend.app.models.analysis import Analysis
+from backend.app.models.cloud import CloudJob
+from backend.app.services.cloud_jobs import latest_cloud_analysis
+from backend.app.services.static_results import load_static_result
 from backend.app.models.sample import Sample
 from backend.app.models.ioc import IOC
 
@@ -97,6 +100,14 @@ def create_analysis(
             ),
         )
 
+    if settings.profile == "cloud":
+        if analysis_type != "static":
+            raise HTTPException(503, detail="This analysis provider is unavailable in cloud mode.")
+        analysis = latest_cloud_analysis(db, sample.id)
+        if analysis is None:
+            raise HTTPException(409, detail="Upload this sample in cloud mode to queue static analysis.")
+        return analysis_created(analysis)
+
     # Ghidra is intended for compiled binaries.
     # Reject obvious source-code and text files before
     # creating a Ghidra analysis job.
@@ -161,7 +172,10 @@ def create_analysis(
 
     # Add the analysis job to Redis.
     enqueue_analysis(analysis.id)
+    return analysis_created(analysis)
 
+
+def analysis_created(analysis: Analysis) -> dict:
     return {
         "message": "Analysis created.",
         "analysis": {
@@ -443,6 +457,7 @@ def get_analysis(
             detail="Analysis not found.",
         )
 
+    job = db.get(CloudJob, analysis.id) if settings.profile == "cloud" else None
     return {
         "id": analysis.id,
         "sample_id": analysis.sample_id,
@@ -450,6 +465,8 @@ def get_analysis(
         "execution_mode": analysis.execution_mode,
         "status": analysis.status,
         "result_path": analysis.result_path,
+        **({"attempts": job.attempts, "error_code": job.error_code,
+            "evidence_type": "static" if analysis.status == "completed" else None} if job else {}),
         "started_at": analysis.started_at,
         "completed_at": analysis.completed_at,
         "created_at": analysis.created_at,
@@ -477,51 +494,7 @@ def get_static_analysis(
             detail="Static endpoint is only for static analyses.",
         )
 
-    if analysis.status != "completed" or not analysis.result_path:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Analysis is not completed or result is unavailable.",
-        )
-
-    results_root = Path(
-        settings.result_storage_path
-    ).resolve()
-
-    result_path = Path(
-        analysis.result_path
-    ).resolve()
-
-    # Prevent paths outside the configured results directory.
-    if not result_path.is_relative_to(results_root):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid result path.",
-        )
-
-    if result_path.name != "static_analysis.json":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Static analysis result not found.",
-        )
-
-    if not result_path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Static analysis result file is missing.",
-        )
-
-    try:
-        with result_path.open(
-            "r",
-            encoding="utf-8",
-        ) as file:
-            result = json.load(file)
-
-    except (OSError, json.JSONDecodeError):
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not read static analysis result.",
-        )
+    result = load_static_result(analysis, Path(settings.result_storage_path).resolve())
 
     return {
         "analysis_id": analysis.id,
@@ -551,50 +524,7 @@ def get_analysis_risk(
             detail="Risk assessment is currently based on static analyses.",
         )
 
-    if analysis.status != "completed" or not analysis.result_path:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Analysis is not completed or result is unavailable.",
-        )
-
-    results_root = Path(
-        settings.result_storage_path
-    ).resolve()
-
-    result_path = Path(
-        analysis.result_path
-    ).resolve()
-
-    if not result_path.is_relative_to(results_root):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid result path.",
-        )
-
-    if result_path.name != "static_analysis.json":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Static analysis result not found.",
-        )
-
-    if not result_path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Static analysis result file is missing.",
-        )
-
-    try:
-        with result_path.open(
-            "r",
-            encoding="utf-8",
-        ) as file:
-            static_result = json.load(file)
-
-    except (OSError, json.JSONDecodeError):
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not read static analysis result.",
-        )
+    static_result = load_static_result(analysis, Path(settings.result_storage_path).resolve())
 
     risk = calculate_risk(static_result)
 
@@ -623,30 +553,6 @@ def get_analysis_report(
             detail="Analysis not found.",
         )
 
-    if analysis.status != "completed" or not analysis.result_path:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Analysis is not completed or "
-                "result is unavailable."
-            ),
-        )
-
-    # Resolve the result path and prevent path traversal.
-    results_root = Path(
-        settings.result_storage_path
-    ).resolve()
-
-    result_path = Path(
-        analysis.result_path
-    ).resolve()
-
-    if not result_path.is_relative_to(results_root):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid result path.",
-        )
-
     # Load the uploaded sample metadata.
     sample = db.scalar(
         select(Sample).where(
@@ -672,37 +578,7 @@ def get_analysis_report(
 
     # STATIC INVESTIGATION REPORT
     if analysis.analysis_type == "static":
-
-        if result_path.name != "static_analysis.json":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Static analysis result not found.",
-            )
-
-        if not result_path.is_file():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Static analysis result file is missing.",
-            )
-
-        try:
-            with result_path.open(
-                "r",
-                encoding="utf-8",
-            ) as file:
-                static_result = json.load(file)
-
-        except (OSError, json.JSONDecodeError):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Could not read static analysis result.",
-            )
-
-        if not isinstance(static_result, dict):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Invalid static analysis result format.",
-            )
+        static_result = load_static_result(analysis, Path(settings.result_storage_path).resolve())
 
         # Calculate the existing static-analysis risk score.
         risk_result = calculate_risk(
@@ -745,6 +621,12 @@ def get_analysis_report(
 
     # SYNTHETIC DYNAMIC INVESTIGATION REPORT
     elif analysis.analysis_type == "dynamic":
+
+        if analysis.status != "completed" or not analysis.result_path:
+            raise HTTPException(409, "Analysis is not completed or result is unavailable.")
+        result_path = Path(analysis.result_path).resolve()
+        if not result_path.is_relative_to(Path(settings.result_storage_path).resolve()):
+            raise HTTPException(403, "Invalid result path.")
 
         if analysis.execution_mode != "synthetic":
             raise HTTPException(

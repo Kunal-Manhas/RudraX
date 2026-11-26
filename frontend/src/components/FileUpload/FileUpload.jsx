@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiFetch } from "../../services/api";
 
 export default function FileUpload({ onUploadSuccess }) {
   const [file, setFile] = useState(null);
@@ -22,7 +23,7 @@ export default function FileUpload({ onUploadSuccess }) {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(
+      const response = await apiFetch(
         "/api/v1/samples/upload",
         {
           method: "POST",

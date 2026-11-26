@@ -1,0 +1,10 @@
+fastapi==0.141.1
+uvicorn==0.52.4
+SQLAlchemy==2.0.52
+psycopg[binary]==3.3.5
+alembic==1.19.1
+pydantic==2.13.4
+pydantic-settings==2.15.0
+python-multipart==0.0.32
+pefile==2024.8.26
+requests==2.34.2

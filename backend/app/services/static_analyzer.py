@@ -38,7 +38,7 @@ def calculate_entropy(path: Path) -> float:
     return round(entropy, 4)
 
 
-def extract_strings(path: Path) -> list[str]:
+def extract_strings(path: Path, *, byte_budget: int | None = None) -> list[str]:
     """
     Extract printable ASCII strings from a file.
 
@@ -50,6 +50,15 @@ def extract_strings(path: Path) -> list[str]:
     strings: list[str] = []
     buffer = b""
     max_buffer_size = STRING_MIN_LENGTH * 1024
+
+    def emit(run: bytes) -> bool:
+        nonlocal byte_budget
+        if byte_budget is not None:
+            run = run[:byte_budget]
+            byte_budget -= len(run)
+        if len(run) >= STRING_MIN_LENGTH:
+            strings.append(run.decode("ascii"))
+        return byte_budget == 0
 
     with path.open("rb") as file:
         while chunk := file.read(CHUNK_SIZE):
@@ -68,18 +77,20 @@ def extract_strings(path: Path) -> list[str]:
                     break
 
                 if len(run) >= STRING_MIN_LENGTH:
-                    strings.append(run.decode("ascii"))
+                    if emit(run):
+                        return strings
 
             # Bound retained carry-over without losing bytes. A very
             # long printable run is emitted in consecutive segments.
             while len(buffer) > max_buffer_size:
                 segment = buffer[:max_buffer_size]
-                strings.append(segment.decode("ascii"))
+                if emit(segment):
+                    return strings
                 buffer = buffer[max_buffer_size:]
 
     # The final pending run is complete at EOF.
     if len(buffer) >= STRING_MIN_LENGTH:
-        strings.append(buffer.decode("ascii"))
+        emit(buffer)
 
     return strings
 
@@ -139,6 +150,8 @@ def analyze_file(
     original_filename: str,
     file_type: str | None,
     mime_type: str | None,
+    *,
+    string_budget: int | None = None,
 ) -> dict:
     sample_path = Path(path)
 
@@ -156,7 +169,7 @@ def analyze_file(
 
     hashes = calculate_hashes(sample_path)
 
-    strings = extract_strings(sample_path)
+    strings = extract_strings(sample_path, byte_budget=string_budget)
 
     entropy = calculate_entropy(sample_path)
 
@@ -177,6 +190,7 @@ def analyze_file(
         "strings": {
             "count": len(strings),
             "values": strings,
+            **({"byte_budget": string_budget} if string_budget is not None else {}),
         },
         "iocs": iocs,
         "pe": pe_result,

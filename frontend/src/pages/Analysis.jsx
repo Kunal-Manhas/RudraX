@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  apiFetch,
+  cloudMode,
   getAnalysisStatus,
   getGhidraEvidence,
   getStaticAnalysis,
@@ -102,6 +104,10 @@ export default function Analysis() {
    */
 
   async function createAnalysis(type, executionMode = null) {
+    if (cloudMode && type !== "static") {
+      setError("This analysis provider is unavailable in the cloud demo.");
+      return;
+    }
     if (!sample?.id) {
       setError("Upload a sample first.");
       return;
@@ -141,7 +147,7 @@ export default function Analysis() {
         );
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/analyses/?${params.toString()}`,
         {
           method: "POST",
@@ -730,7 +736,7 @@ export default function Analysis() {
 
     intervalId = setInterval(
       checkAnalysis,
-      2000
+      cloudMode ? 5000 : 2000
     );
 
     return () => {

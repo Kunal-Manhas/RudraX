@@ -11,6 +11,7 @@ from backend.app.db.session import get_db
 from backend.app.models.analysis import Analysis
 from backend.app.models.ioc import IOC
 from backend.app.models.sample import Sample
+from backend.app.services.static_results import load_static_result, require_static_result
 from correlation.risk_scoring import calculate_risk
 
 
@@ -25,50 +26,7 @@ def _get_results_root() -> Path:
 
 
 def _load_static_result(analysis: Analysis) -> dict:
-    if not analysis.result_path:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Analysis {analysis.id} has no result file.",
-        )
-
-    results_root = _get_results_root()
-    result_path = Path(analysis.result_path).resolve()
-
-    # Keep comparison reads inside the configured results directory.
-    if not result_path.is_relative_to(results_root):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Analysis {analysis.id} has an invalid result path.",
-        )
-
-    if result_path.name != "static_analysis.json":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Static result for analysis {analysis.id} was not found.",
-        )
-
-    if not result_path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Static result file for analysis {analysis.id} is missing.",
-        )
-
-    try:
-        with result_path.open("r", encoding="utf-8") as file:
-            result = json.load(file)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not read static result for analysis {analysis.id}.",
-        ) from exc
-
-    if not isinstance(result, dict):
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Static result for analysis {analysis.id} has an invalid format.",
-        )
-
-    return result
+    return load_static_result(analysis, _get_results_root())
 
 
 def _diff_records(before: list[dict], after: list[dict], identity_fields: tuple[str, ...]) -> dict:
@@ -177,11 +135,10 @@ def compare_analyses(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"{label} analysis must be a static analysis.",
             )
-        if analysis.status != "completed" or not analysis.result_path:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"{label} analysis must be completed and have a result file.",
-            )
+        try:
+            require_static_result(analysis)
+        except HTTPException as exc:
+            raise HTTPException(409, f"{label} analysis must be completed and have a result.") from exc
 
     sample_ids = {baseline.sample_id, current.sample_id}
     samples = db.scalars(

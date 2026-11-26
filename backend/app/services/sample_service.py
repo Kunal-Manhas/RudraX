@@ -3,17 +3,18 @@ from __future__ import annotations
 import hashlib
 import os
 import uuid
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from fastapi import UploadFile
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.models.sample import Sample
+from backend.app.services.cloud_jobs import latest_cloud_analysis, lock_admission, queue_static
 
 
-MAX_FILE_SIZE = 100 * 1024 * 1024  # 100 MB
 CHUNK_SIZE = 1024 * 1024  # 1 MB
 SNIFF_SIZE = 8192
 
@@ -111,6 +112,11 @@ async def store_sample(
 
     if not file.filename:
         raise ValueError("Filename is required.")
+    filename = "".join(c for c in PureWindowsPath(file.filename).name if c.isprintable()).strip()
+    if not filename or filename in {".", ".."} or len(filename) > 255:
+        raise ValueError("Invalid filename.")
+    if settings.profile == "cloud":
+        return await store_cloud_sample(file, filename, db)
 
     sample_id = str(uuid.uuid4())
 
@@ -140,9 +146,9 @@ async def store_sample(
 
                 total_size += len(chunk)
 
-                if total_size > MAX_FILE_SIZE:
+                if total_size > settings.max_upload_bytes:
                     raise FileTooLargeError(
-                        f"File exceeds the {MAX_FILE_SIZE // (1024 * 1024)} MB limit."
+                        f"File exceeds the {settings.max_upload_bytes} byte limit."
                     )
 
                 if not header:
@@ -166,6 +172,11 @@ async def store_sample(
 
         raise
 
+    if total_size == 0:
+        destination.unlink()
+        sample_dir.rmdir()
+        raise ValueError("Empty uploads are not accepted.")
+
     sha256_hex = sha256.hexdigest()
 
     existing = db.scalar(
@@ -187,7 +198,7 @@ async def store_sample(
 
     sample = Sample(
         id=sample_id,
-        filename=Path(file.filename).name,
+        filename=filename,
         size=total_size,
         md5=md5.hexdigest(),
         sha1=sha1.hexdigest(),
@@ -198,7 +209,46 @@ async def store_sample(
     )
 
     db.add(sample)
+    try:
+        db.commit()
+    except Exception:
+        destination.unlink(missing_ok=True)
+        sample_dir.rmdir()
+        raise
+    db.refresh(sample)
+    return sample
+
+
+async def store_cloud_sample(file: UploadFile, filename: str, db: Session) -> Sample:
+    payload = await file.read(settings.max_upload_bytes + 1)
+    if len(payload) > settings.max_upload_bytes:
+        raise FileTooLargeError(f"File exceeds the {settings.max_upload_bytes} byte limit.")
+    if not payload:
+        raise ValueError("Empty uploads are not accepted.")
+    return await run_in_threadpool(store_cloud_payload, payload, filename, db)
+
+
+def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
+    sha256 = hashlib.sha256(payload).hexdigest()
+    lock_admission(db)
+    existing = db.scalar(select(Sample).where(Sample.sha256 == sha256))
+    if existing:
+        latest = latest_cloud_analysis(db, existing.id)
+        if not latest or latest.status not in {"queued", "running"}:
+            queue_static(db, existing.id, payload)
+            db.commit()
+            db.refresh(existing)
+        raise DuplicateSampleError(existing)
+
+    file_type, mime_type = detect_file_type(payload[:SNIFF_SIZE])
+    sample = Sample(
+        filename=filename, size=len(payload), md5=hashlib.md5(payload).hexdigest(),
+        sha1=hashlib.sha1(payload).hexdigest(), sha256=sha256, file_type=file_type,
+        mime_type=mime_type, storage_path="",
+    )
+    db.add(sample)
+    db.flush()
+    queue_static(db, sample.id, payload)
     db.commit()
     db.refresh(sample)
-
     return sample

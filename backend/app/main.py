@@ -1,5 +1,17 @@
 
-from fastapi import FastAPI
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.app.core.cloud_http import CloudHTTP
+from backend.app.db.session import engine
+from backend.app.services.cloud_jobs import run_cloud_worker
+from backend.app.services.providers import provider_availability
 
 from backend.app.api.routes.analyses import router as analyses_router
 from backend.app.api.routes.iocs import router as iocs_router
@@ -8,11 +20,62 @@ from backend.app.api.routes.comparisons import router as comparisons_router
 from backend.app.core.config import settings
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.profile != "cloud":
+        yield
+        return
+
+    wake, stop = asyncio.Event(), asyncio.Event()
+    app.state.cloud_wake = wake
+    worker = asyncio.create_task(run_cloud_worker(wake, stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        wake.set()
+        await worker
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     description="Automated malware analysis platform",
     version="0.1.0",
 )
+
+app.add_middleware(CloudHTTP)
+if settings.profile == "cloud":
+    @app.exception_handler(SQLAlchemyError)
+    async def cloud_database_error(_request, _exc):
+        return JSONResponse({"detail": "Database temporarily unavailable."}, status_code=503)
+
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+
+@app.get("/ready")
+def readiness():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+            if settings.profile == "cloud":
+                connection.execute(text("SELECT analysis_id FROM cloud_jobs LIMIT 0"))
+                connection.execute(text("SELECT result_data FROM analyses LIMIT 0"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Database or required schema unavailable.") from exc
+    return {"status": "ready"}
+
+
+@app.get("/api/v1/capabilities")
+def capabilities():
+    return {"profile": settings.profile, "providers": provider_availability()}
+
 
 # Register API routes.
 app.include_router(

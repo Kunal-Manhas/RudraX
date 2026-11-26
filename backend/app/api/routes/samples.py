@@ -1,9 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
+from backend.app.services.cloud_jobs import CloudCapacityError
 from backend.app.db.session import get_db
 from backend.app.models.sample import Sample
 from backend.app.services.sample_service import (
@@ -21,19 +23,25 @@ router = APIRouter(
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload_sample(
+    request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
     try:
         sample = await store_sample(file, db)
 
+    except CloudCapacityError as exc:
+        raise HTTPException(429, "Cloud demo capacity reached.") from exc
+
     except FileTooLargeError as exc:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=str(exc),
         ) from exc
 
     except DuplicateSampleError as exc:
+        if settings.profile == "cloud":
+            request.app.state.cloud_wake.set()
         existing_sample = exc.sample
 
         raise HTTPException(
@@ -48,7 +56,7 @@ async def upload_sample(
                     "sha1": existing_sample.sha1,
                     "sha256": existing_sample.sha256,
                     "mime_type": existing_sample.mime_type,
-                    "storage_path": existing_sample.storage_path,
+                    "storage_path": existing_sample.storage_path or None,
                 },
             },
         ) from exc
@@ -58,6 +66,9 @@ async def upload_sample(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    if settings.profile == "cloud":
+        request.app.state.cloud_wake.set()
 
     return {
         "message": "Sample uploaded successfully.",
@@ -69,7 +80,7 @@ async def upload_sample(
             "sha1": sample.sha1,
             "sha256": sample.sha256,
             "mime_type": sample.mime_type,
-            "storage_path": sample.storage_path,
+            "storage_path": sample.storage_path or None,
             "created_at": sample.created_at,
         },
     }

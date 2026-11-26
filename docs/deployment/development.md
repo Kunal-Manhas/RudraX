@@ -2,6 +2,12 @@
 
 Run these commands from the repository root in PowerShell. The baseline was verified with Python 3.12 and Node.js 24.
 
+## Local profile
+
+Keep PROFILE=local (the default). Use the existing PostgreSQL and Redis compose services under infrastructure/docker. Use the local requirements manifest, run Alembic to the current head before starting the API and worker, and keep the Vite API origin blank. The Phase 1 schema change is additive. The local worker still supports Ghidra when its launcher is configured and synthetic Docker testing when Docker is available.
+
+Use the separate [cloud profile guide](production.md) for hosted configuration.
+
 ## Backend and frontend tests
 
 ```powershell

@@ -2,7 +2,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.db.session import Base
@@ -45,6 +45,8 @@ class Analysis(Base):
         Text,
         nullable=True,
     )
+
+    result_data: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), deferred=True)
 
     started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

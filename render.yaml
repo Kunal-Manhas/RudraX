@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: malware-analysis-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements-cloud.txt
+    startCommand: python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 12 --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.16"
+      - key: PROFILE
+        value: cloud
+      - key: DEBUG
+        value: "false"
+      - key: APP_ENV
+        value: production
+      - key: THREAT_INTEL_PROVIDER
+        value: disabled
+      - key: AI_PROVIDER
+        value: disabled
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUD_ACCESS_TOKEN
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

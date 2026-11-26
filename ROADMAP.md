@@ -8,13 +8,19 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Completed** — Disposable PostgreSQL 16.15 verified empty-to-head upgrade, repeat upgrade, downgrade to base, and re-upgrade. The single head is c4e8a2b91d70. Schema inspection and Alembic checks passed, and the IOC server default returned pending. Temporary resources were removed.
 - **Acceptance** — The reviewed local checkpoint contains the baseline implementation and tests. Secrets, runtime storage, archives, and generated artifacts are excluded. The two local fixture candidates remain excluded pending manual review.
 
+## Phase 1 — Lightweight cloud architecture
+
+- **Completed** — Local and cloud profiles, PostgreSQL job recovery, bounded cloud upload and result storage, demo access, provider contracts, and deployment templates.
+- **Verified** — Cloud startup and durable job behavior on disposable PostgreSQL 16.15 with TLS, migration upgrade and rollback, and local and frontend regressions.
+- **Pending** — Authorized hosted smoke testing, provider selection, and measurements under hosting quotas. See the [cloud deployment guide](docs/deployment/production.md).
+
 ## Pending architecture evaluation
 
 - Evaluate an external dynamic analysis provider within the Phase 3 consent and isolation requirements.
 - Evaluate GPT API-based report generation against the evidence and provenance requirements in Phase 4.
 - Identify opportunities to simplify and optimize the architecture while preserving the verified baseline.
 
-## Phase 1 — Correlation foundation improvements
+## Phase 2A — Correlation foundation improvements
 
 - **Completed** — Exact type-and-value matching and related-sample UI are implemented in source.
 - **Partial** — The current lookup uses Python-side candidate matching and blanket case folding. Historical runs can lack persisted IOC evidence.
@@ -22,12 +28,12 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Dependency** — Use the verified Phase 0 tests and migration baseline.
 - **Acceptance** — Regression cases cover equivalent indicators, distinct URL paths, provenance, and missing legacy evidence. Representative query plans show indexed matching and avoid broad candidate loads.
 
-## Phase 2 — Cross-sample correlation engine v2
+## Phase 2B — Cross-sample correlation engine v2
 
 - **Completed** — V1 provides shared IOC evidence as an input.
 - **Partial** — Static imports, strings, and network indicator types have source support. Live network capture remains unverified.
 - **Pending** — Correlate suspicious imports, meaningful extracted strings, and shared network infrastructure indicators. Normalize and deduplicate evidence, explain relationship strength, control false positives, and add interactive relationship graphs with regression and integration tests.
-- **Blocked** — Depends on Phase 1 normalization, provenance, and query behavior. Claims based on observed network telemetry require independently validated evidence.
+- **Blocked** — Depends on Phase 2A normalization, provenance, and query behavior. Claims based on observed network telemetry require independently validated evidence.
 - **Acceptance** — Fixture-based positive and negative cases demonstrate repeatable links, explainable strength, and suppression of common low-value artifacts. Graph edges expose their supporting evidence.
 
 ## Phase 3 — External sandbox integration

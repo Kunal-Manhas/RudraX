@@ -1,11 +1,13 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Analysis from "./pages/Analysis";
+import CloudAccess from "./components/CloudAccess";
+import "./tailwind.css";
 
 import "./style.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <Analysis />
+    <CloudAccess><Analysis /></CloudAccess>
   </React.StrictMode>
 );
