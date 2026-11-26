@@ -63,6 +63,7 @@ def _detect_correlations(
     imports: list[str],
     ioc_counts: dict[str, int],
     entropy: Any,
+    pe_present: bool,
 ) -> list[dict[str, Any]]:
     """
     Detect combinations of static indicators that are more useful
@@ -209,7 +210,11 @@ def _detect_correlations(
     # High entropy + PE
     # ---------------------------------------------------------
 
-    if isinstance(entropy, (int, float)) and entropy >= 7.0:
+    if (
+        pe_present
+        and isinstance(entropy, (int, float))
+        and entropy >= 7.0
+    ):
         correlations.append(
             {
                 "type": "file_characteristic",
@@ -359,6 +364,7 @@ def calculate_risk(
         imports=imports,
         ioc_counts=ioc_counts,
         entropy=entropy,
+        pe_present=isinstance(pe, dict),
     )
 
     # =========================================================

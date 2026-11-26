@@ -1,0 +1,63 @@
+# Development roadmap
+
+Finish Phase 0 before extending analysis behavior. Advance correlation in order. External sandbox integration has its own safety gate. Later AI and investigation features depend on the evidence contracts they consume.
+
+## Phase 0 — Reproducible baseline
+
+- **Completed** — Isolated test settings and test dependencies are declared. Final verification passed 29 backend tests, 6 frontend tests, the production build, dependency health checks, and Git whitespace checks. Synthetic and unverified evidence remain unassessed.
+- **Completed** — Disposable PostgreSQL 16.15 verified empty-to-head upgrade, repeat upgrade, downgrade to base, and re-upgrade. The single head is c4e8a2b91d70. Schema inspection and Alembic checks passed, and the IOC server default returned pending. Temporary resources were removed.
+- **Acceptance** — The reviewed local checkpoint contains the baseline implementation and tests. Secrets, runtime storage, archives, and generated artifacts are excluded. The two local fixture candidates remain excluded pending manual review.
+
+## Pending architecture evaluation
+
+- Evaluate an external dynamic analysis provider within the Phase 3 consent and isolation requirements.
+- Evaluate GPT API-based report generation against the evidence and provenance requirements in Phase 4.
+- Identify opportunities to simplify and optimize the architecture while preserving the verified baseline.
+
+## Phase 1 — Correlation foundation improvements
+
+- **Completed** — Exact type-and-value matching and related-sample UI are implemented in source.
+- **Partial** — The current lookup uses Python-side candidate matching and blanket case folding. Historical runs can lack persisted IOC evidence.
+- **Pending** — Move exact matching into appropriately indexed database queries. Preserve type-specific normalization and case-sensitive URL components. Add per-match provenance and explicitly represent absent historical evidence.
+- **Dependency** — Use the verified Phase 0 tests and migration baseline.
+- **Acceptance** — Regression cases cover equivalent indicators, distinct URL paths, provenance, and missing legacy evidence. Representative query plans show indexed matching and avoid broad candidate loads.
+
+## Phase 2 — Cross-sample correlation engine v2
+
+- **Completed** — V1 provides shared IOC evidence as an input.
+- **Partial** — Static imports, strings, and network indicator types have source support. Live network capture remains unverified.
+- **Pending** — Correlate suspicious imports, meaningful extracted strings, and shared network infrastructure indicators. Normalize and deduplicate evidence, explain relationship strength, control false positives, and add interactive relationship graphs with regression and integration tests.
+- **Blocked** — Depends on Phase 1 normalization, provenance, and query behavior. Claims based on observed network telemetry require independently validated evidence.
+- **Acceptance** — Fixture-based positive and negative cases demonstrate repeatable links, explainable strength, and suppression of common low-value artifacts. Graph edges expose their supporting evidence.
+
+## Phase 3 — External sandbox integration
+
+- **Completed** — The current API and worker gate real execution and label synthetic reports.
+- **Partial** — The synthetic lifecycle and report structure provide an evidence boundary. External integration is unverified.
+- **Pending** — Evaluate suitable sandbox services, design explicit consent-based submission, implement secure report retrieval and evidence normalization, and establish isolation requirements and validation. Preserve synthetic and observed evidence labels throughout.
+- **Blocked** — External submission or real execution requires separately approved safeguards and a validated isolated environment. Keep real malware execution disabled until then.
+- **Acceptance** — An approved service and isolation design meet the validation criteria. Consent is recorded before submission, report retrieval is secure, source and evidence mode are traceable, and regression tests preserve the execution gate and evidence labels.
+
+## Phase 4 — AI-assisted investigation
+
+- **Completed** — Static findings and reports provide structured inputs.
+- **Partial** — AI scaffolding exists. Evidence-grounded report generation is pending.
+- **Pending** — Generate evidence-grounded reports and explainable summaries with uncertainty and provenance. Protect against prompt injection through untrusted sample strings and analysis artifacts.
+- **Blocked** — Depends on stable evidence contracts from Phases 1–2. Use observed sandbox evidence only after Phase 3 validation.
+- **Acceptance** — Generated claims trace to evidence, uncertainties are visible, and adversarial fixtures show that untrusted artifacts cannot redirect the agent or trigger actions.
+
+## Phase 5 — Investigation management
+
+- **Completed** — The analysis view exposes per-sample results and comparison tools.
+- **Partial** — Existing reports and comparisons provide building blocks for investigation-level workflows.
+- **Pending** — Add sample and investigation history, search and filtering, timelines, consolidated comparison reports, and clearer dashboard navigation.
+- **Blocked** — Depends on stable sample, analysis, and comparison contracts from Phases 0–2.
+- **Acceptance** — Users can find and reopen investigations, trace evidence in chronological order, and export consolidated comparisons that link back to their source analyses.
+
+## Phase 6 — Production readiness
+
+- **Completed** — Development PostgreSQL and Redis compose definitions exist.
+- **Partial** — Local storage, a Redis list queue, and Docker sandbox controls provide a development baseline. Production deployment and recovery remain unverified.
+- **Pending** — Implement authentication and authorization, secure file handling and storage, queue reliability and failure recovery, infrastructure hardening, secret management, resource limits, deployment architecture, and comprehensive security and integration testing.
+- **Blocked** — Production release depends on a reproducible baseline and verification of the features selected for deployment. Any real execution capability is also subject to Phase 3 approval.
+- **Acceptance** — A documented deployment meets access-control, secret-handling, resource-limit, and storage requirements. Recovery drills and security and integration tests pass in representative infrastructure.

@@ -42,43 +42,44 @@ def extract_strings(path: Path) -> list[str]:
     """
     Extract printable ASCII strings from a file.
 
-    The file is processed in chunks instead of loading the entire
-    sample into memory at once.
+    The file is processed in chunks. The final printable run is retained
+    for the next chunk so strings spanning chunk boundaries are not
+    emitted twice. Very long printable runs are emitted in bounded pieces.
     """
 
     strings: list[str] = []
     buffer = b""
+    max_buffer_size = STRING_MIN_LENGTH * 1024
 
     with path.open("rb") as file:
         while chunk := file.read(CHUNK_SIZE):
             data = buffer + chunk
+            buffer = b""
 
-            matches = re.findall(
-                rb"[ -~]{%d,}" % STRING_MIN_LENGTH,
-                data,
-            )
+            runs = list(re.finditer(rb"[ -~]+", data))
 
-            for match in matches:
-                try:
-                    strings.append(match.decode("ascii"))
-                except UnicodeDecodeError:
-                    continue
+            for index, match in enumerate(runs):
+                run = match.group(0)
 
-            # Keep the trailing printable bytes in case a string
-            # continues into the next chunk.
-            trailing = re.search(
-                rb"[ -~]+$",
-                data,
-            )
+                # A printable run ending at the end of this chunk may
+                # continue in the next chunk, so keep it pending.
+                if index == len(runs) - 1 and match.end() == len(data):
+                    buffer = run
+                    break
 
-            if trailing:
-                buffer = trailing.group(0)
-            else:
-                buffer = b""
+                if len(run) >= STRING_MIN_LENGTH:
+                    strings.append(run.decode("ascii"))
 
-            # Prevent the buffer from growing indefinitely.
-            if len(buffer) > STRING_MIN_LENGTH * 1024:
-                buffer = buffer[-STRING_MIN_LENGTH * 1024:]
+            # Bound retained carry-over without losing bytes. A very
+            # long printable run is emitted in consecutive segments.
+            while len(buffer) > max_buffer_size:
+                segment = buffer[:max_buffer_size]
+                strings.append(segment.decode("ascii"))
+                buffer = buffer[max_buffer_size:]
+
+    # The final pending run is complete at EOF.
+    if len(buffer) >= STRING_MIN_LENGTH:
+        strings.append(buffer.decode("ascii"))
 
     return strings
 

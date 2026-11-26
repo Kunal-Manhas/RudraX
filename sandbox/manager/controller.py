@@ -4,16 +4,26 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime
 
-from sandbox.manager.execution_evidence import ExecutionEvidence
+from sandbox.manager.execution_evidence import (
+    ExecutionEvidence,
+)
 from sandbox.manager.lifecycle import (
     SandboxLifecycle,
     SandboxResult,
     SandboxStatus,
 )
-from sandbox.monitoring.behavior_collector import BehaviorCollector
-from sandbox.monitoring.behavior_report import BehaviorReport
-from sandbox.monitoring.behavior_storage import BehaviorStorage
-from sandbox.monitoring.process_event import ProcessEvent
+from sandbox.monitoring.behavior_collector import (
+    BehaviorCollector,
+)
+from sandbox.monitoring.behavior_report import (
+    BehaviorReport,
+)
+from sandbox.monitoring.behavior_storage import (
+    BehaviorStorage,
+)
+from sandbox.monitoring.process_event import (
+    ProcessEvent,
+)
 
 
 MAX_COMMAND_ARGUMENTS = 16
@@ -157,7 +167,7 @@ class SandboxController:
         self,
         sandbox_id: str,
         container_name: str,
-        execution: ExecutionEvidence | None = None,
+        sandbox_result: SandboxResult | None = None,
         network_events: list[dict] | None = None,
         file_events: list | None = None,
         process_events: list[ProcessEvent] | None = None,
@@ -169,7 +179,7 @@ class SandboxController:
 
         return self.behavior_collector.collect(
             container_name=container_name,
-            execution=execution,
+            sandbox_result=sandbox_result,
             network_events=network_events,
             file_events=file_events,
             process_events=process_events,
@@ -327,28 +337,15 @@ class SandboxController:
                 )
             )
 
-            execution_evidence = None
-
-            if result.result:
-                evidence_data = result.result.get(
-                    "execution_evidence"
-                )
-
-                if isinstance(
-                    evidence_data,
-                    dict,
-                ):
-                    execution_evidence = (
-                        self._build_execution_evidence(
-                            evidence_data
-                        )
-                    )
-
+            # Pass the complete SandboxResult to the
+            # BehaviorCollector. The collector is
+            # responsible for extracting execution
+            # evidence from it.
             behavior_report = (
                 self.collect_behavior(
                     sandbox_id=sandbox_id,
                     container_name=container_name,
-                    execution=execution_evidence,
+                    sandbox_result=result,
                     network_events=network_events,
                     file_events=file_events,
                     process_events=process_events,

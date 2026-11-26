@@ -69,3 +69,21 @@ desktop.ini
 storage/samples/
 storage/results/
 storage/sandbox/
+
+# Generated root reports and review artifacts
+/comparison_api_response.json
+/dynamic_api_report.json
+/static_api_report.json
+/backend_final_validation.zip
+/backend_report_review.zip
+/backend_validation_dependencies.zip
+/comparison_component_review.zip
+/comparison_feature_review.zip
+/report_print_source.zip
+/backend_structure.txt
+/project_structure.txt
+/project_structure_clean.txt
+
+# Local sample or fixture candidates pending manual review
+/comparison_test_2.txt
+/cross_sample_b.txt

@@ -1,0 +1,46 @@
+# Project context
+
+The Malware Analysis Platform is a defensive investigation workspace for suspicious files. The intended product brings sample intake, static and reverse-engineering evidence, threat intelligence, isolated behavior evidence, correlation, and explainable reports into a single workflow. AI assistance and observed malware telemetry are future capabilities.
+
+## Phase 0 baseline
+
+The original audit reported 90 Python files passing syntax inspection and identified 19 test functions. Phase 0 reproduced the historical 19-test baseline. Final verification passed 29 backend tests, 6 frontend tests, the production build, both dependency health checks, and Git whitespace checks. The backend run reported three existing deprecation warnings.
+
+The Phase 0 checkpoint covers the reviewed application, migrations, reproducible test settings, and regressions. Commit 7bc44ac predates this baseline. Local samples, archives, runtime data, and generated artifacts are excluded.
+
+## Stack and runtime boundaries
+
+| Layer | Source-confirmed architecture |
+| --- | --- |
+| Frontend | React and Vite with JavaScript/JSX. `frontend/src/main.jsx` mounts `pages/Analysis.jsx`. The shared API client and analysis comparison and cross-sample components support the investigation workflow. The dev proxy forwards `/api` to localhost port 8001. |
+| API and persistence | Python, FastAPI, Uvicorn, Pydantic settings, SQLAlchemy, psycopg, PostgreSQL, and Alembic. `backend/app/main.py` is the registered API entry point. Tests use pytest and FastAPI's TestClient, with an in-memory SQLite fixture for route tests. |
+| Queue and worker | The API enqueues analysis IDs in the Redis list `analysis_jobs`. `backend/app/workers/analysis_worker.py` consumes them with a blocking pop and writes analysis state and result paths. This list-based handoff has no durable acknowledgement or replay in the active worker path. |
+| Storage | Configurable local storage paths default to `storage/samples/`, `storage/results/`, `storage/reports/`, and `storage/quarantine/`. Analysis evidence is written to JSON files and referenced by database records. The presence of a storage setting establishes configuration only. |
+| Sandbox | The active dynamic worker uses the Docker lifecycle and controller under `sandbox/manager/` for a harmless synthetic command. Source declares disabled container networking, a read-only root filesystem, dropped capabilities, no new privileges, timeouts, and cleanup. These controls have not been validated for real malware execution. |
+
+The ORM registers `Sample` for uploaded file metadata and hashes, `Analysis` for a sample's job type, status, execution mode, and results, and `IOC` for an analysis's extracted indicators and enrichment metadata. Analysis belongs to a sample and IOC rows belong to an analysis. The source migration chain is `037334096055` (samples and analyses) → `a91c2e7f4b60` (analysis execution mode) → `c4e8a2b91d70` (IOCs). Phase 0 verified the chain on disposable PostgreSQL 16.15. An empty schema upgraded to the single head c4e8a2b91d70. A repeat upgrade preserved the schema and fixture row. The chain downgraded to base and re-upgraded to head. The reflected columns, primary and foreign keys, unique constraints, and indexes matched the ORM, and Alembic reported no pending upgrade operations. An existing analysis survived the nullable execution-mode addition. An IOC insert that omitted enrichment status received the PostgreSQL default of pending. The temporary environment was removed. Other deployments still need their own revision check.
+
+## Active API and implemented workflows
+
+All entries below are source-inspected. A current successful end-to-end run remains unverified.
+
+| API group | Implemented behavior |
+| --- | --- |
+| `GET /health` | API process health response. |
+| `/api/v1/samples` | Upload and sample lookup. Intake stores files and calculates MD5, SHA-1, and SHA-256. |
+| `/api/v1/analyses` | Job creation and status, evidence, static data, behavior, static risk, behavior risk, and investigation reports. Job types include static, VirusTotal, Ghidra, and synthetic dynamic. |
+| `/api/v1/analyses/{analysis_id}/iocs` | Lists persisted indicators for completed static analyses. An explicit POST to the selected IOC's `/enrich` action fetches or reuses a VirusTotal result. |
+| `/api/v1/comparisons` | `GET /analyses` compares two completed static analyses of one SHA-256. `GET /samples/{analysis_id}/related` finds other samples with shared persisted IOCs. |
+
+- **Static analysis and enrichment.** The worker extracts hashes, file entropy, strings, and PE metadata and imports where applicable, using pefile for PE parsing. It classifies imports, extracts and persists IOC rows, and stores static JSON evidence. An explicit VirusTotal analysis job looks up the file's SHA-256. Individual IOC lookups use read-only VirusTotal requests and reuse successful enrichment for 24 hours. IOC listing and report assembly use stored data. Live VirusTotal integration remains unverified.
+- **Ghidra.** The separate headless job uses the configured launcher and `backend/app/services/ghidra_scripts/ExportAnalysis.py` to produce JSON evidence. Launcher configuration, compatible Ghidra/Java runtime, and end-to-end evidence export remain unverified.
+- **Synthetic dynamic evidence.** The API rejects real execution requests and the worker independently requires synthetic mode. The controller collects evidence from a harmless command and the worker labels the output as synthetic with real malware execution disabled. Network correlation can consume supplied events. This support does not establish actual network capture.
+- **Risk and reporting.** `correlation/risk_scoring.py` applies weighted static evidence rules. `correlation/report_generator.py` assembles static reports from evidence, risk, and stored threat intelligence and produces a separate synthetic report with no malware risk score. The frontend presents reports in the analysis workflow. The behavior-risk endpoint and synthetic report return `not_assessed` with a null score for synthetic evidence. The endpoint also withholds scoring from unverified evidence. The live view displays N/A and can load telemetry independently of risk. Verified evidence is covered by fixtures. The current worker produces synthetic evidence only.
+- **Same-sample comparison.** Completed static runs with the same SHA-256 can be compared for evidence changes, IOC changes, findings, and scoring deltas. Their persisted results and IOC rows drive the comparison.
+- **Cross-sample IOC correlation v1.** The read-only route matches completed static analyses on exact IOC type and normalized value. It excludes the source SHA-256, groups matches by candidate sample, and counts each shared indicator once per candidate. The frontend exposes related samples and matching indicators. Shared indicators are investigative leads. The current implementation loads candidate rows for Python-side matching, case-folds values including URL paths, and needs clearer per-match evidence provenance and explicit handling of historical analyses with missing IOC rows.
+
+## Deployment and historical decisions
+
+Development compose under `infrastructure/docker/` defines PostgreSQL 16 and Redis 7. Root compose, app Dockerfiles, and the development launch script are empty placeholders. Production deployment, authentication, queue recovery, and deployment isolation remain open. Some parallel trees under `workers/`, `analyzers/`, `threat_intel/`, and `ai/` are scaffolding or appear outside the active entry points. CAPE/KVM, YARA, and AI directories do not establish operational integrations.
+
+The working design uses a separate Redis-backed worker, filesystem evidence with relational metadata, explicit read-only reputation lookups, and a synthetic-only Docker path while real execution is disabled. Exact IOC matching is the first cross-sample implementation. Backend test dependencies and isolated test settings are documented in [development setup](docs/deployment/development.md). The frontend has a Node test command. Architecture evaluation is pending for an external dynamic analysis provider, GPT API-based report generation, and architecture simplification and optimization. See [ROADMAP.md](ROADMAP.md) for the baseline and sequencing.

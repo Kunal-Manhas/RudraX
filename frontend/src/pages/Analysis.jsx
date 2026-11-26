@@ -5,8 +5,14 @@ import {
   getStaticAnalysis,
   getRiskAssessment,
   getAnalysisReport,
+  getDynamicAnalysis,
+  formatBehaviorRisk,
+  getAnalysisIOCs,
+  enrichAnalysisIOC,
 } from "../services/api";
 import FileUpload from "../components/FileUpload/FileUpload";
+import AnalysisComparison from "../components/AnalysisComparison/AnalysisComparison";
+import CrossSampleCorrelation from "../components/CrossSampleCorrelation/CrossSampleCorrelation";
 
 export default function Analysis() {
   const [sample, setSample] = useState(null);
@@ -16,6 +22,8 @@ export default function Analysis() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [risk, setRisk] = useState(null);
+  const [dynamicResult, setDynamicResult] = useState(null);
+  const [behaviorRisk, setBehaviorRisk] = useState(null);
   const [startingAnalysis, setStartingAnalysis] =
     useState(false);
 
@@ -28,12 +36,32 @@ export default function Analysis() {
   const [reportLoading, setReportLoading] =
     useState(false);
 
+  // Persisted IOC and threat-intelligence state
+  const [analysisIOCs, setAnalysisIOCs] = useState([]);
+  const [iocLoading, setIocLoading] = useState(false);
+  const [iocError, setIocError] = useState("");
+  const [enrichingIOCs, setEnrichingIOCs] = useState({});
+  const [iocCacheFlags, setIocCacheFlags] = useState({});
+
   const [functionSearch, setFunctionSearch] =
     useState("");
   const [importSearch, setImportSearch] =
     useState("");
   const [stringSearch, setStringSearch] =
     useState("");
+
+  useEffect(() => {
+    if (!dynamicResult) return;
+
+    let active = true;
+    dynamicResult.riskRequest.then((risk) => {
+      if (active) setBehaviorRisk(risk);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [dynamicResult]);
 
   /*
    * ======================================================
@@ -49,6 +77,8 @@ export default function Analysis() {
     setResultType("");
     setError("");
     setRisk(null);
+    setDynamicResult(null);
+    setBehaviorRisk(null);
     setReport(null);
 
     setAnalysisStatus("");
@@ -57,6 +87,12 @@ export default function Analysis() {
     setFunctionSearch("");
     setImportSearch("");
     setStringSearch("");
+
+    setAnalysisIOCs([]);
+    setIocLoading(false);
+    setIocError("");
+    setEnrichingIOCs({});
+    setIocCacheFlags({});
   }
 
   /*
@@ -65,7 +101,7 @@ export default function Analysis() {
    * ======================================================
    */
 
-  async function createAnalysis(type) {
+  async function createAnalysis(type, executionMode = null) {
     if (!sample?.id) {
       setError("Upload a sample first.");
       return;
@@ -78,16 +114,35 @@ export default function Analysis() {
     setResult(null);
     setResultType("");
     setRisk(null);
+    setDynamicResult(null);
+    setBehaviorRisk(null);
     setReport(null);
 
     setAnalysisStatus("");
     setAnalysisType(type);
 
+    setAnalysisIOCs([]);
+    setIocLoading(false);
+    setIocError("");
+    setEnrichingIOCs({});
+    setIocCacheFlags({});
+
     try {
+      const params = new URLSearchParams({
+        sample_id: String(sample.id),
+        analysis_type: type,
+      });
+
+      // Dynamic analysis explicitly requests synthetic mode.
+      if (type === "dynamic") {
+        params.set(
+          "execution_mode",
+          executionMode || "synthetic"
+        );
+      }
+
       const response = await fetch(
-        `/api/v1/analyses/?sample_id=${encodeURIComponent(
-          sample.id
-        )}&analysis_type=${encodeURIComponent(type)}`,
+        `/api/v1/analyses/?${params.toString()}`,
         {
           method: "POST",
         }
@@ -106,8 +161,7 @@ export default function Analysis() {
         );
       }
 
-      const newAnalysisId =
-        data?.analysis?.id;
+      const newAnalysisId = data?.analysis?.id;
 
       if (!newAnalysisId) {
         throw new Error(
@@ -175,6 +229,85 @@ export default function Analysis() {
 
   /*
    * ======================================================
+   * IOC THREAT INTELLIGENCE
+   * ======================================================
+   */
+
+  // Fetch IOCs already persisted by the backend.
+  // This GET request does not contact VirusTotal.
+  async function loadAnalysisIOCs(id) {
+    if (!id) {
+      setAnalysisIOCs([]);
+      return;
+    }
+
+    setIocLoading(true);
+    setIocError("");
+
+    try {
+      const data = await getAnalysisIOCs(id);
+
+      setAnalysisIOCs(
+        Array.isArray(data.iocs) ? data.iocs : []
+      );
+      setIocCacheFlags({});
+    } catch (err) {
+      setAnalysisIOCs([]);
+      setIocError(
+        err.message || "Could not retrieve stored IOCs."
+      );
+    } finally {
+      setIocLoading(false);
+    }
+  }
+
+  // VirusTotal lookup happens only after an explicit user click.
+  async function handleIOCEnrichment(iocId) {
+    const currentAnalysisId = analysisId.trim();
+
+    if (!currentAnalysisId || !iocId) {
+      setIocError("A valid analysis ID and IOC are required.");
+      return;
+    }
+
+    setEnrichingIOCs((previous) => ({
+      ...previous,
+      [iocId]: true,
+    }));
+    setIocError("");
+
+    try {
+      const data = await enrichAnalysisIOC(
+        currentAnalysisId,
+        iocId
+      );
+
+      if (data.ioc) {
+        setAnalysisIOCs((previous) =>
+          previous.map((ioc) =>
+            ioc.id === iocId ? data.ioc : ioc
+          )
+        );
+      }
+
+      setIocCacheFlags((previous) => ({
+        ...previous,
+        [iocId]: Boolean(data.cached),
+      }));
+    } catch (err) {
+      setIocError(
+        err.message || "IOC enrichment failed."
+      );
+    } finally {
+      setEnrichingIOCs((previous) => ({
+        ...previous,
+        [iocId]: false,
+      }));
+    }
+  }
+
+  /*
+   * ======================================================
    * LOAD STATIC
    * ======================================================
    */
@@ -194,6 +327,10 @@ export default function Analysis() {
       setResultType("static");
       setRisk(riskData.risk);
 
+      // IOC retrieval is independent; an IOC API error must not
+      // prevent the static analysis results from being displayed.
+      await loadAnalysisIOCs(id);
+
       setFunctionSearch("");
       setImportSearch("");
       setStringSearch("");
@@ -201,6 +338,38 @@ export default function Analysis() {
       setError(
         err.message ||
           "Could not retrieve static analysis."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /*
+   * ======================================================
+   * LOAD DYNAMIC BEHAVIOR
+   * ======================================================
+   */
+
+  async function loadDynamicResult(id) {
+    setLoading(true);
+    setError("");
+
+    try {
+      const dynamicResult = await getDynamicAnalysis(id);
+
+      setBehaviorRisk(null);
+      setDynamicResult(dynamicResult);
+      setResult(null);
+      setResultType("dynamic");
+      setRisk(null);
+
+      setFunctionSearch("");
+      setImportSearch("");
+      setStringSearch("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Could not retrieve dynamic behavior analysis."
       );
     } finally {
       setLoading(false);
@@ -234,7 +403,18 @@ export default function Analysis() {
         );
       }
 
-      setReport(data.report);
+      // Fill report metadata from the active request when the backend
+      // response does not include it. The timestamp records when this
+      // report snapshot was retrieved in the UI.
+      const reportPayload = data.report;
+      setReport({
+        ...reportPayload,
+        analysis_id: reportPayload.analysis_id || id,
+        generated_at:
+          reportPayload.generated_at ||
+          reportPayload.created_at ||
+          new Date().toLocaleString(),
+      });
     } catch (err) {
       setError(
         err.message ||
@@ -265,6 +445,8 @@ export default function Analysis() {
     setResult(null);
     setResultType("");
     setRisk(null);
+    setDynamicResult(null);
+    setBehaviorRisk(null);
     setReport(null);
 
     try {
@@ -290,6 +472,10 @@ export default function Analysis() {
           statusData.analysis_type === "ghidra"
         ) {
           await loadGhidraResult(id);
+        } else if (
+          statusData.analysis_type === "dynamic"
+        ) {
+          await loadDynamicResult(id);
         } else {
           setError(
             "Analysis completed, but its analysis type is unknown."
@@ -335,6 +521,8 @@ export default function Analysis() {
     setResult(null);
     setResultType("");
     setRisk(null);
+    setDynamicResult(null);
+    setBehaviorRisk(null);
     setReport(null);
 
     try {
@@ -381,6 +569,66 @@ export default function Analysis() {
       setError(
         err.message ||
           "Could not retrieve static analysis."
+      );
+    }
+  }
+
+  /*
+   * ======================================================
+   * MANUAL DYNAMIC LOAD
+   * ======================================================
+   */
+
+  async function loadDynamicAnalysis() {
+    if (!analysisId.trim()) {
+      setError("Enter an analysis ID.");
+      return;
+    }
+
+    const id = analysisId.trim();
+
+    setError("");
+    setResult(null);
+    setResultType("");
+    setRisk(null);
+    setDynamicResult(null);
+    setBehaviorRisk(null);
+    setReport(null);
+
+    try {
+      const statusData = await getAnalysisStatus(id);
+
+      const status = String(
+        statusData.status || ""
+      ).toLowerCase();
+
+      setAnalysisStatus(status);
+      setAnalysisType(statusData.analysis_type || "");
+
+      if (status === "failed") {
+        setError("The analysis job failed.");
+        return;
+      }
+
+      if (status !== "completed") {
+        setError(
+          `Analysis is currently ${
+            status || "in progress"
+          }. Please wait for completion.`
+        );
+        return;
+      }
+
+      if (statusData.analysis_type !== "dynamic") {
+        setError("This analysis ID is not a dynamic analysis.");
+        return;
+      }
+
+      await loadDynamicResult(id);
+    } catch (err) {
+      setError(
+        err.message ||
+          "Could not retrieve dynamic analysis."
       );
     }
   }
@@ -441,6 +689,10 @@ export default function Analysis() {
             data.analysis_type === "ghidra"
           ) {
             await loadGhidraResult(id);
+          } else if (
+            data.analysis_type === "dynamic"
+          ) {
+            await loadDynamicResult(id);
           } else {
             setError(
               "Analysis completed, but its analysis type is unknown."
@@ -551,6 +803,8 @@ export default function Analysis() {
                 ? "Static analysis job"
                 : analysisType === "ghidra"
                 ? "Ghidra analysis job"
+                : analysisType === "dynamic"
+                ? "Dynamic sandbox analysis job (Synthetic Test Mode)"
                 : "Analysis job"}
             </p>
           </div>
@@ -631,6 +885,17 @@ export default function Analysis() {
    * ======================================================
    */
 
+  function exportInvestigationReport() {
+    if (!report) {
+      setError("Generate an investigation report before exporting.");
+      return;
+    }
+
+    // Opens the browser's native print dialog. Choose "Save as PDF"
+    // as the destination to create a PDF without an extra dependency.
+    window.print();
+  }
+
   function renderInvestigationReport() {
     if (!report) {
       return null;
@@ -662,8 +927,52 @@ export default function Analysis() {
         ? report.iocs
         : {};
 
+    // Threat-intelligence results are a persisted report snapshot.
+    // Generating the report again after enrichment refreshes this data.
+    const threatIntelligence =
+      report.threat_intelligence &&
+      typeof report.threat_intelligence === "object"
+        ? report.threat_intelligence
+        : {};
+
+    const threatIndicators = Array.isArray(
+      threatIntelligence.indicators
+    )
+      ? threatIntelligence.indicators
+      : [];
+
     const staticSummary =
       report.static_summary || {};
+
+    const isDynamicReport =
+      report.report_type === "dynamic";
+
+    const dynamicSummary =
+      report.dynamic_summary || {};
+
+    const executions = Array.isArray(
+      dynamicSummary.execution
+    )
+      ? dynamicSummary.execution
+      : [];
+
+    const processes = Array.isArray(
+      dynamicSummary.processes
+    )
+      ? dynamicSummary.processes
+      : [];
+
+    const files = Array.isArray(
+      dynamicSummary.files
+    )
+      ? dynamicSummary.files
+      : [];
+
+    const networkEvents = Array.isArray(
+      dynamicSummary.network
+    )
+      ? dynamicSummary.network
+      : [];
 
     const severity =
       reportRisk.severity || "unknown";
@@ -674,24 +983,332 @@ export default function Analysis() {
 
     return (
       <section className="investigation-report">
-        <div className="report-header">
-          <div>
-            <h2>
-              Investigation Report
-            </h2>
+        <style>{`
+          @page {
+            size: A4;
+            margin: 14mm;
+          }
 
-            <p>
-              Report version{" "}
-              {report.report_version ||
-                "1.0"}
-            </p>
+          @media print {
+            /*
+             * Remove non-report UI from the print flow.
+             * visibility:hidden alone preserves layout space and can
+             * create trailing blank pages in the generated PDF.
+             */
+            body * {
+              visibility: hidden !important;
+            }
+
+            /*
+             * Remove unrelated application elements from the print layout
+             * entirely. Absolute positioning can still enlarge the printed
+             * document's scroll area and create a trailing blank page.
+             * Keep only the report and the ancestor chain that contains it.
+             */
+            body *:not(.investigation-report):not(.investigation-report *):not(:has(.investigation-report)) {
+              display: none !important;
+            }
+
+            body,
+            html,
+            #root,
+            body *:has(.investigation-report) {
+              height: auto !important;
+              min-height: 0 !important;
+              max-height: none !important;
+              overflow: visible !important;
+              position: static !important;
+            }
+
+            .investigation-report,
+            .investigation-report * {
+              visibility: visible !important;
+            }
+
+            /*
+             * Expand the report and its containing layout to the full
+             * printable A4 width. The previous screen container width
+             * was constraining the PDF to a narrow column.
+             */
+            body:has(.investigation-report),
+            #root:has(.investigation-report) {
+              width: 100% !important;
+              max-width: none !important;
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+
+            body:has(.investigation-report) *:has(.investigation-report) {
+              width: 100% !important;
+              max-width: none !important;
+              margin-left: 0 !important;
+              margin-right: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .investigation-report {
+              break-after: auto !important;
+              page-break-after: auto !important;
+              position: relative !important;
+              display: block !important;
+              left: auto !important;
+              top: auto !important;
+              width: 100% !important;
+              max-width: none !important;
+              min-width: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              color: #111 !important;
+              background: #fff !important;
+              border: 0 !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+              font-size: 9.5pt !important;
+              line-height: 1.35 !important;
+              overflow: visible !important;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+
+            .investigation-report *,
+            .investigation-report *::before,
+            .investigation-report *::after {
+              box-sizing: border-box !important;
+              min-width: 0 !important;
+              color: #111 !important;
+              background-color: #fff !important;
+              border-color: #bbb !important;
+              box-shadow: none !important;
+              text-shadow: none !important;
+            }
+
+            /* Use page width instead of the narrow mobile/screen layout. */
+            .investigation-report .report-grid {
+              display: grid !important;
+              grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+              gap: 8px !important;
+              width: 100% !important;
+            }
+
+            .investigation-report .report-risk-grid {
+              display: grid !important;
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              gap: 8px !important;
+              width: 100% !important;
+            }
+
+            /* Fit the ten VirusTotal counters into two compact rows. */
+            .investigation-report .report-threat-intel-summary .report-grid {
+              display: grid !important;
+              grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+              gap: 6px !important;
+              width: 100% !important;
+            }
+
+            .investigation-report .report-threat-intel-summary .report-grid > div {
+              padding: 7px 8px !important;
+            }
+
+            .investigation-report .report-threat-intel-summary .report-grid span {
+              margin-bottom: 3px !important;
+              font-size: 7pt !important;
+            }
+
+            .investigation-report .report-threat-intel-summary .report-grid strong {
+              font-size: 11pt !important;
+            }
+
+            .investigation-report .report-ioc-grid {
+              display: grid !important;
+              grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+              gap: 8px !important;
+              width: 100% !important;
+            }
+
+            .investigation-report .report-hashes {
+              display: grid !important;
+              grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+              gap: 8px !important;
+              width: 100% !important;
+            }
+
+            .investigation-report .report-hashes > div,
+            .investigation-report .report-grid > div,
+            .investigation-report .report-risk-grid > div,
+            .investigation-report .report-ioc-grid > div {
+              width: 100% !important;
+              max-width: none !important;
+              overflow-wrap: anywhere !important;
+              word-break: break-word !important;
+            }
+
+            .investigation-report .report-hashes code {
+              display: block !important;
+              white-space: pre-wrap !important;
+              overflow-wrap: anywhere !important;
+              word-break: break-all !important;
+              font-size: 8pt !important;
+            }
+
+            .investigation-report .report-block {
+              width: 100% !important;
+              max-width: none !important;
+              margin-top: 7px !important;
+              margin-bottom: 7px !important;
+            }
+
+            .investigation-report .report-header {
+              display: flex !important;
+              width: 100% !important;
+              align-items: flex-start !important;
+              justify-content: space-between !important;
+              gap: 12px !important;
+            }
+
+            .investigation-report * {
+              overflow-wrap: anywhere;
+            }
+
+            .investigation-report .report-export-button {
+              display: none !important;
+            }
+
+            .investigation-report h2,
+            .investigation-report h3 {
+              break-after: avoid-page;
+              page-break-after: avoid;
+            }
+
+            .investigation-report .report-grid > div,
+            .investigation-report .report-risk-grid > div,
+            .investigation-report .report-ioc-grid > div,
+            .investigation-report .report-hashes > div,
+            .investigation-report .report-list-item,
+            .investigation-report table,
+            .investigation-report tr {
+              break-inside: avoid-page;
+              page-break-inside: avoid;
+            }
+
+            .investigation-report .report-block {
+              break-inside: auto;
+              page-break-inside: auto;
+            }
+
+            .investigation-report > :last-child,
+            .investigation-report .report-conclusion {
+              break-after: auto !important;
+              page-break-after: auto !important;
+            }
+
+            .investigation-report pre,
+            .investigation-report code {
+              white-space: pre-wrap !important;
+              overflow-wrap: anywhere !important;
+              word-break: break-word !important;
+            }
+
+            /*
+             * Keep the report footer with the final report content.
+             * The previous avoid rule pushed the small footer onto a new page
+             * when the conclusion used most of the remaining page height.
+             */
+            .investigation-report .report-conclusion {
+              margin-top: 7px !important;
+              padding: 12px !important;
+            }
+
+            .investigation-report .report-footer {
+              margin-top: 4px !important;
+              padding-top: 6px !important;
+              break-inside: auto !important;
+              page-break-inside: auto !important;
+            }
+          }
+        `}</style>
+
+        <div className="report-cover">
+          <div className="report-brand-row">
+            <span className="report-brand-mark">MA</span>
+            <span className="report-brand-name">MALWARE ANALYSIS PLATFORM</span>
+            <span className="report-confidentiality">TECHNICAL ANALYSIS</span>
           </div>
 
-          <span
-            className={`report-severity severity-${severity}`}
-          >
-            {severityLabel}
-          </span>
+          <div className="report-header">
+            <div className="report-title-group">
+              <p className="report-eyebrow">
+                {isDynamicReport ? "CONTROLLED SANDBOX RECORD" : "STATIC ANALYSIS"}
+              </p>
+              <h2>Investigation Report</h2>
+              <p className="report-version">
+                Report version {report.report_version || "1.0"}
+              </p>
+            </div>
+
+            <div className="report-header-actions">
+              <span className={`report-severity severity-${severity}`}>
+                {isDynamicReport ? "Synthetic Test" : severityLabel}
+              </span>
+              <button
+                type="button"
+                className="report-export-button"
+                onClick={exportInvestigationReport}
+                title="Print or save this investigation report as PDF"
+              >
+                Export PDF
+              </button>
+            </div>
+          </div>
+
+          <div className="report-meta-strip">
+            <div>
+              <span>Analysis ID</span>
+              <strong>{report.analysis_id || "Not provided"}</strong>
+            </div>
+            <div>
+              <span>Sample</span>
+              <strong>{sampleData.filename || "N/A"}</strong>
+            </div>
+            <div>
+              <span>Report generated</span>
+              <strong>{report.generated_at || report.created_at || "Timestamp not provided"}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="report-overview">
+          <div className="report-overview-heading">
+            <div>
+              <span className="report-eyebrow">AT A GLANCE</span>
+              <h3>Investigation Overview</h3>
+            </div>
+            <span className="report-overview-type">
+              {isDynamicReport ? "SYNTHETIC EVIDENCE" : "STATIC EVIDENCE"}
+            </span>
+          </div>
+          <div className="report-overview-grid">
+            <div className="report-overview-item">
+              <span>Risk score</span>
+              <strong>{isDynamicReport ? "N/A" : `${reportRisk.score ?? 0}/100`}</strong>
+            </div>
+            <div className="report-overview-item">
+              <span>Severity</span>
+              <strong>{isDynamicReport ? "N/A" : severityLabel}</strong>
+            </div>
+            <div className="report-overview-item">
+              <span>Findings</span>
+              <strong>{isDynamicReport ? "N/A" : findings.length}</strong>
+            </div>
+            <div className="report-overview-item">
+              <span>Correlations</span>
+              <strong>{correlations.length}</strong>
+            </div>
+          </div>
+          <p className="report-overview-note">
+            {isDynamicReport
+              ? "This report documents controlled synthetic sandbox activity. The uploaded sample was not executed."
+              : "This report summarizes observable static indicators and supporting evidence. A low score or absence of findings is not proof that a file is benign."}
+          </p>
         </div>
 
         {/* SAMPLE */}
@@ -772,10 +1389,169 @@ export default function Analysis() {
           </div>
         </div>
 
+        {/* SYNTHETIC DYNAMIC EVIDENCE */}
+
+        {isDynamicReport && (
+          <div className="report-block">
+            <h3>Synthetic Sandbox Evidence</h3>
+
+            <p>
+              <strong>Execution Mode:</strong> Synthetic
+            </p>
+
+            <p>
+              <strong>Environment:</strong>{" "}
+              {dynamicSummary.environment || "N/A"}
+            </p>
+
+            <p>
+              <strong>Sample Transferred:</strong>{" "}
+              {dynamicSummary.sample_transferred === true
+                ? "Yes"
+                : "No / Not confirmed"}
+            </p>
+
+            <p>
+              <strong>Sample Executed:</strong> No
+            </p>
+
+            <p>
+              <strong>Real Malware Execution:</strong> No
+            </p>
+
+            <div className="report-grid">
+              <div>
+                <span>Execution Records</span>
+                <strong>{executions.length}</strong>
+              </div>
+              <div>
+                <span>Processes Observed</span>
+                <strong>{processes.length}</strong>
+              </div>
+              <div>
+                <span>File Events</span>
+                <strong>{files.length}</strong>
+              </div>
+              <div>
+                <span>Network Events</span>
+                <strong>{networkEvents.length}</strong>
+              </div>
+              <div>
+                <span>Correlations</span>
+                <strong>{dynamicSummary.correlation_count ?? 0}</strong>
+              </div>
+            </div>
+
+            <h3>Execution Records</h3>
+            {executions.length === 0 ? (
+              <p className="report-empty">
+                No execution records available.
+              </p>
+            ) : (
+              <div className="report-list">
+                {executions.map((item, index) => (
+                  <div
+                    className="report-list-item"
+                    key={`execution-${index}`}
+                  >
+                    <div>
+                      <strong>
+                        {Array.isArray(item.command)
+                          ? item.command.join(" ")
+                          : "Synthetic command"}
+                      </strong>
+                      <p>
+                        Exit Code: {item.exit_code ?? "N/A"}
+                        {" | "}
+                        Duration: {item.duration_seconds ?? "N/A"} seconds
+                      </p>
+                      <p>
+                        Timed Out: {item.timed_out ? "Yes" : "No"}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3>Process Activity</h3>
+            {processes.length === 0 ? (
+              <p className="report-empty">
+                No process events recorded.
+              </p>
+            ) : (
+              <div className="report-list">
+                {processes.map((item, index) => (
+                  <div
+                    className="report-list-item"
+                    key={`process-${index}`}
+                  >
+                    <div>
+                      <strong>{item.command || "Unknown process"}</strong>
+                      <p>
+                        PID: {item.pid ?? "N/A"}
+                        {" | "}
+                        Parent PID: {item.ppid ?? "N/A"}
+                      </p>
+                      <p>{item.timestamp || "Timestamp unavailable"}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3>File Activity</h3>
+            {files.length === 0 ? (
+              <p className="report-empty">
+                No file events recorded.
+              </p>
+            ) : (
+              <div className="report-list">
+                {files.map((item, index) => (
+                  <div
+                    className="report-list-item"
+                    key={`file-${index}`}
+                  >
+                    <div>
+                      <strong>{item.path || "Unknown path"}</strong>
+                      <p>Event: {item.event_type || "Unknown"}</p>
+                      <p>{item.timestamp || "Timestamp unavailable"}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3>Network Activity</h3>
+            {networkEvents.length === 0 ? (
+              <p className="report-empty">
+                No network events were recorded.
+              </p>
+            ) : (
+              <div className="report-list">
+                {networkEvents.map((item, index) => (
+                  <div
+                    className="report-list-item"
+                    key={`network-${index}`}
+                  >
+                    <pre>{JSON.stringify(item, null, 2)}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="report-description">
+              This is controlled synthetic activity. It does not
+              represent behavior performed by the uploaded sample.
+            </p>
+          </div>
+        )}
+
         {/* RISK */}
 
-        <div className="report-block">
-          <h3>Risk Assessment</h3>
+        {!isDynamicReport && (
+          <div className="report-block">
+            <h3>Risk Assessment</h3>
 
           <div className="report-risk-grid">
             <div className="report-risk-score">
@@ -803,11 +1579,14 @@ export default function Analysis() {
           )}
         </div>
 
+        )}
+
         {/* FINDINGS */}
 
-        <div className="report-block">
-          <h3>
-            Findings ({findings.length})
+        {!isDynamicReport && (
+          <div className="report-block">
+            <h3>
+              Findings ({findings.length})
           </h3>
 
           {findings.length === 0 ? (
@@ -845,6 +1624,8 @@ export default function Analysis() {
             </div>
           )}
         </div>
+
+        )}
 
         {/* CORRELATIONS */}
 
@@ -920,8 +1701,9 @@ export default function Analysis() {
 
         {/* IOCs */}
 
-        <div className="report-block">
-          <h3>IOC Summary</h3>
+        {!isDynamicReport && (
+          <div className="report-block">
+            <h3>IOC Summary</h3>
 
           <div className="report-ioc-grid">
             {[
@@ -952,10 +1734,173 @@ export default function Analysis() {
           </div>
         </div>
 
+        )}
+
+        {/* VIRUSTOTAL THREAT INTELLIGENCE */}
+
+        {!isDynamicReport && (
+          <div className="report-block report-threat-intel">
+            <div className="report-threat-intel-summary">
+              <h3>VirusTotal Threat Intelligence</h3>
+
+              <p className="report-description">
+                Provider: {threatIntelligence.provider || "VirusTotal"}
+              </p>
+
+              <div className="report-grid">
+              {[
+                ["Total IOCs", threatIntelligence.total_iocs],
+                ["Supported IOCs", threatIntelligence.supported_iocs],
+                ["Enriched", threatIntelligence.enriched_iocs],
+                ["Pending", threatIntelligence.pending_iocs],
+                ["Enriching", threatIntelligence.enriching_iocs],
+                ["Failed", threatIntelligence.failed_iocs],
+                ["Unsupported", threatIntelligence.unsupported_iocs],
+                ["Not Found", threatIntelligence.not_found_iocs],
+                ["Malicious Detections", threatIntelligence.malicious_detections],
+                ["Suspicious Detections", threatIntelligence.suspicious_detections],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <strong>{value ?? 0}</strong>
+                </div>
+              ))}
+              </div>
+            </div>
+
+            <h3>IOC Enrichment Details ({threatIndicators.length})</h3>
+
+            {threatIndicators.length === 0 ? (
+              <p className="report-empty">
+                No threat-intelligence enrichment records are available.
+                Use the explicit VirusTotal lookup controls, then generate
+                this report again to include the saved results.
+              </p>
+            ) : (
+              <div className="report-list">
+                {threatIndicators.map((indicator, index) => {
+                  const stats =
+                    indicator.last_analysis_stats &&
+                    typeof indicator.last_analysis_stats === "object"
+                      ? indicator.last_analysis_stats
+                      : {};
+                  const detections = Array.isArray(indicator.detections)
+                    ? indicator.detections
+                    : [];
+
+                  let trustedPermalink = null;
+                  if (typeof indicator.permalink === "string") {
+                    try {
+                      const parsedUrl = new URL(indicator.permalink);
+                      if (
+                        parsedUrl.protocol === "https:" &&
+                        (parsedUrl.hostname === "virustotal.com" ||
+                          parsedUrl.hostname.endsWith(".virustotal.com"))
+                      ) {
+                        trustedPermalink = parsedUrl.href;
+                      }
+                    } catch {
+                      trustedPermalink = null;
+                    }
+                  }
+
+                  return (
+                    <div
+                      className="report-list-item"
+                      key={`${indicator.ioc_type || "ioc"}-${indicator.value || index}-${index}`}
+                    >
+                      <div>
+                        <strong>
+                          {String(indicator.ioc_type || "IOC").toUpperCase()}
+                        </strong>
+
+                        <p>
+                          <code>{indicator.value || "N/A"}</code>
+                        </p>
+
+                        <p>
+                          <strong>Enrichment Status:</strong>{" "}
+                          {indicator.enrichment_status || "Unknown"}
+                        </p>
+
+                        <p>
+                          <strong>Source:</strong>{" "}
+                          {indicator.enrichment_source || "N/A"}
+                        </p>
+
+                        <p>
+                          <strong>VirusTotal Report:</strong>{" "}
+                          {indicator.found === true
+                            ? "Report found"
+                            : indicator.found === false
+                              ? "No report found"
+                              : "Not available"}
+                        </p>
+
+                        {indicator.reputation != null && (
+                          <p>
+                            <strong>Reputation:</strong>{" "}
+                            {indicator.reputation}
+                          </p>
+                        )}
+
+                        <p>
+                          <strong>Malicious:</strong> {stats.malicious ?? 0}
+                          {" | "}
+                          <strong>Suspicious:</strong> {stats.suspicious ?? 0}
+                          {" | "}
+                          <strong>Harmless:</strong> {stats.harmless ?? 0}
+                          {" | "}
+                          <strong>Undetected:</strong> {stats.undetected ?? 0}
+                        </p>
+
+                        {detections.length > 0 && (
+                          <>
+                            <strong>Detection Engines</strong>
+                            <ul>
+                              {detections.map((detection, detectionIndex) => (
+                                <li key={`${detection.engine || "engine"}-${detectionIndex}`}>
+                                  {detection.engine || "Unknown engine"}
+                                  {" â€” "}
+                                  {detection.result || detection.category || "Detection"}
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+
+                        {trustedPermalink && (
+                          <p>
+                            <a
+                              href={trustedPermalink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              View VirusTotal Report
+                            </a>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <p className="report-description">
+              VirusTotal results are supplementary threat-intelligence evidence.
+              Zero detections, an unavailable report, or an unsupported IOC does
+              not prove that an indicator or sample is safe. These results do not
+              change the platform's static risk score.
+            </p>
+          </div>
+        )}
+
         {/* STATIC SUMMARY */}
 
-        <div className="report-block">
-          <h3>Static Analysis Summary</h3>
+        {!isDynamicReport && (
+          <div className="report-block">
+            <h3>Static Analysis Summary</h3>
 
           <div className="report-grid">
             <div>
@@ -988,6 +1933,8 @@ export default function Analysis() {
           </div>
         </div>
 
+        )}
+
         {/* CONCLUSION */}
 
         <div className="report-block report-conclusion">
@@ -998,6 +1945,11 @@ export default function Analysis() {
               "No conclusion available."}
           </p>
         </div>
+
+        <footer className="report-footer">
+          <span>Malware Analysis Platform</span>
+          <span>Evidence-led assessment · Report v{report.report_version || "1.0"}</span>
+        </footer>
       </section>
     );
   }
@@ -1598,6 +2550,626 @@ export default function Analysis() {
 
   /*
    * ======================================================
+   * IOC ENRICHMENT UI
+   * ======================================================
+   */
+
+  function renderIOCEnrichment() {
+    function getEnrichmentStatus(status) {
+      switch (status) {
+        case "completed":
+          return "Enriched";
+        case "pending":
+          return "Pending";
+        case "enriching":
+          return "Checking";
+        case "failed":
+          return "Failed";
+        default:
+          return status || "Not checked";
+      }
+    }
+
+    return (
+      <section className="ioc-enrichment-section">
+        <h2>IOC Threat Intelligence</h2>
+
+        <p>
+          Check supported URLs, IP addresses, and domains with
+          VirusTotal. External lookups occur only when you click
+          the button.
+        </p>
+
+        {iocLoading && (
+          <p role="status">Loading stored indicators...</p>
+        )}
+
+        {iocError && (
+          <p className="error" role="alert">
+            {iocError}
+          </p>
+        )}
+
+        {!iocLoading && analysisIOCs.length === 0 && !iocError && (
+          <p>No persisted IOCs are available for this analysis.</p>
+        )}
+
+        <div className="ioc-enrichment-list">
+          {analysisIOCs.map((ioc) => {
+            const stats =
+              ioc.enrichment_data?.last_analysis_stats || {};
+            const isEnriching = Boolean(enrichingIOCs[ioc.id]);
+            const enrichmentData = ioc.enrichment_data;
+
+            return (
+              <article
+                className="ioc-enrichment-card"
+                key={ioc.id}
+              >
+                <div className="ioc-card-header">
+                  <div>
+                    <h3>
+                      {String(ioc.ioc_type || "IOC").replaceAll("_", " ").toUpperCase()}
+                    </h3>
+                    <code className="ioc-value">{ioc.value}</code>
+                  </div>
+
+                  <span
+                    className={`ioc-status ioc-status-${ioc.enrichment_status || "pending"}`}
+                  >
+                    {getEnrichmentStatus(ioc.enrichment_status)}
+                  </span>
+                </div>
+
+                <div className="ioc-card-actions">
+                  {ioc.enrichment_supported && (
+                    <button
+                      type="button"
+                      onClick={() => handleIOCEnrichment(ioc.id)}
+                      disabled={isEnriching || iocLoading}
+                    >
+                      {isEnriching
+                        ? "Checking..."
+                        : "Check with VirusTotal"}
+                    </button>
+                  )}
+
+                  {iocCacheFlags[ioc.id] && (
+                    <small>Cached result (no new lookup performed).</small>
+                  )}
+
+                  {!ioc.enrichment_supported && (
+                    <small>
+                      Enrichment is not supported for this indicator type.
+                    </small>
+                  )}
+                </div>
+
+                {enrichmentData && (
+                  <div className="ioc-enrichment-results">
+                    <h4>Threat Intelligence Results</h4>
+
+                    <div className="ioc-stats">
+                      <p>
+                        <strong>Malicious:</strong>{" "}
+                        {stats.malicious ?? "N/A"}
+                      </p>
+                      <p>
+                        <strong>Suspicious:</strong>{" "}
+                        {stats.suspicious ?? "N/A"}
+                      </p>
+                      <p>
+                        <strong>Harmless:</strong>{" "}
+                        {stats.harmless ?? "N/A"}
+                      </p>
+                      <p>
+                        <strong>Undetected:</strong>{" "}
+                        {stats.undetected ?? "N/A"}
+                      </p>
+                    </div>
+
+                    {enrichmentData.reputation !== undefined &&
+                      enrichmentData.reputation !== null && (
+                        <p>
+                          <strong>Reputation:</strong>{" "}
+                          {enrichmentData.reputation}
+                        </p>
+                      )}
+
+                    {enrichmentData.message && (
+                      <p>{enrichmentData.message}</p>
+                    )}
+
+                    {enrichmentData.permalink && (
+                      <a
+                        href={enrichmentData.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        View VirusTotal Report
+                      </a>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  /*
+   * ======================================================
+   * DYNAMIC
+   * ======================================================
+   */
+
+  function renderDynamicResult() {
+    const behavior = dynamicResult?.behavior;
+    if (!behavior) {
+      return null;
+    }
+
+    const execution = Array.isArray(behavior.execution)
+      ? behavior.execution
+      : [];
+    const processes = Array.isArray(behavior.processes)
+      ? behavior.processes
+      : [];
+    const processTree = Array.isArray(behavior.process_tree)
+      ? behavior.process_tree
+      : [];
+    const files = Array.isArray(behavior.files)
+      ? behavior.files
+      : [];
+    const network = Array.isArray(behavior.network)
+      ? behavior.network
+      : [];
+    const correlations = Array.isArray(behavior.correlations)
+      ? behavior.correlations
+      : [];
+
+    const riskDisplay = formatBehaviorRisk(behaviorRisk);
+    const isSynthetic =
+      behavior.execution_mode === "synthetic" ||
+      behavior.execution_type === "synthetic_test";
+
+    function formatBehaviorName(value) {
+      return String(value || "Unknown behavior")
+        .replaceAll("_", " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    }
+
+    function formatTimestamp(value) {
+      if (!value) return "N/A";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return date.toLocaleString();
+    }
+
+    function renderProcessNode(node, index = 0) {
+      if (!node || typeof node !== "object") {
+        return null;
+      }
+
+      const children = Array.isArray(node.children)
+        ? node.children
+        : [];
+
+      return (
+        <details
+          key={`process-node-${node.pid ?? index}-${index}`}
+          open
+          style={{ marginBottom: "8px" }}
+        >
+          <summary style={{ cursor: "pointer" }}>
+            <strong>{node.command || node.name || "Unknown process"}</strong>
+            {node.pid != null && (
+              <span> Ãƒâ€šÃ‚Â· PID {node.pid}</span>
+            )}
+            {node.ppid != null && (
+              <span> Ãƒâ€šÃ‚Â· PPID {node.ppid}</span>
+            )}
+          </summary>
+
+          {(node.timestamp || node.start_time) && (
+            <p>
+              <strong>Observed:</strong>{" "}
+              {formatTimestamp(node.timestamp || node.start_time)}
+            </p>
+          )}
+
+          {children.length > 0 && (
+            <div style={{ marginLeft: "18px", marginTop: "8px" }}>
+              {children.map((child, childIndex) =>
+                renderProcessNode(child, childIndex)
+              )}
+            </div>
+          )}
+        </details>
+      );
+    }
+
+    function buildProcessTree(nodes) {
+      if (!nodes.length) return [];
+
+      const hasChildren = nodes.some(
+        (node) => Array.isArray(node?.children)
+      );
+      if (hasChildren) return nodes;
+
+      const map = new Map();
+      const roots = [];
+
+      nodes.forEach((node, index) => {
+        if (!node || typeof node !== "object") return;
+        const pid = node.pid ?? `node-${index}`;
+        map.set(String(pid), { ...node, children: [] });
+      });
+
+      map.forEach((node) => {
+        const parentId = node.ppid;
+        const parent = map.get(String(parentId));
+        if (parent && String(parentId) !== String(node.pid)) {
+          parent.children.push(node);
+        } else {
+          roots.push(node);
+        }
+      });
+
+      return roots;
+    }
+
+    const displayProcessTree = buildProcessTree(processTree);
+
+    return (
+      <div className="results">
+        <section>
+          <h2>{isSynthetic ? "Synthetic Sandbox Test Results" : "Dynamic Analysis Results"}</h2>
+          {isSynthetic && (
+            <p>
+              This controlled sandbox test validates process, filesystem, and
+              behavior-correlation monitoring. The uploaded sample was not executed.
+            </p>
+          )}
+
+          <div className="risk-summary">
+            <div className="risk-card">
+              <strong>Processes</strong>
+              <span>{processes.length}</span>
+            </div>
+            <div className="risk-card">
+              <strong>File Events</strong>
+              <span>{files.length}</span>
+            </div>
+            <div className="risk-card">
+              <strong>Network Events</strong>
+              <span>{network.length}</span>
+            </div>
+            <div className="risk-card">
+              <strong>Correlations</strong>
+              <span>{correlations.length}</span>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Behavioral Risk</h2>
+          <div className="risk-summary">
+            <div className="risk-card">
+              <strong>Risk Score</strong>
+              <span>{riskDisplay.score}</span>
+            </div>
+            <div className="risk-card">
+              <strong>Severity</strong>
+              <span>{riskDisplay.severity}</span>
+            </div>
+            <div className="risk-card">
+              <strong>Correlations Analyzed</strong>
+              <span>
+                {behaviorRisk?.correlations_analyzed ?? correlations.length}
+              </span>
+            </div>
+          </div>
+
+          {behaviorRisk?.assessment && (
+            <p>
+              <strong>Assessment:</strong>{" "}
+              {behaviorRisk.assessment}
+            </p>
+          )}
+        </section>
+
+        <section>
+          <h2>Execution Evidence ({execution.length})</h2>
+          {!execution.length ? (
+            <p>No execution evidence was recorded.</p>
+          ) : (
+            <div className="evidence-table-wrapper">
+              <table className="evidence-table">
+                <thead>
+                  <tr>
+                    <th>Command</th>
+                    <th>Exit Code</th>
+                    <th>Duration</th>
+                    <th>Timed Out</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {execution.map((event, index) => (
+                    <tr key={`execution-${index}`}>
+                      <td>
+                        <code>
+                          {Array.isArray(event.command)
+                            ? event.command.join(" ")
+                            : String(event.command || "N/A")}
+                        </code>
+                      </td>
+                      <td>{event.exit_code ?? "N/A"}</td>
+                      <td>
+                        {event.duration_seconds != null
+                          ? `${Number(event.duration_seconds).toFixed(3)} s`
+                          : "N/A"}
+                      </td>
+                      <td>{event.timed_out ? "Yes" : "No"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2>Process Activity ({processes.length})</h2>
+          {!processes.length ? (
+            <p>No process activity was observed.</p>
+          ) : (
+            <div className="evidence-table-wrapper">
+              <table className="evidence-table">
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>PPID</th>
+                    <th>Command</th>
+                    <th>Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processes.map((process, index) => (
+                    <tr key={`process-${index}`}>
+                      <td>{process.pid ?? "N/A"}</td>
+                      <td>{process.ppid ?? "N/A"}</td>
+                      <td><code>{process.command || "N/A"}</code></td>
+                      <td>{formatTimestamp(process.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2>Process Tree ({processTree.length})</h2>
+          {!displayProcessTree.length ? (
+            <p>No process tree was recorded.</p>
+          ) : (
+            <div>
+              {displayProcessTree.map((node, index) =>
+                renderProcessNode(node, index)
+              )}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2>Filesystem Activity ({files.length})</h2>
+          {!files.length ? (
+            <p>No filesystem activity was observed.</p>
+          ) : (
+            <div className="evidence-table-wrapper">
+              <table className="evidence-table">
+                <thead>
+                  <tr>
+                    <th>Path</th>
+                    <th>Event</th>
+                    <th>Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((file, index) => (
+                    <tr key={`file-${index}`}>
+                      <td><code>{file.path || "N/A"}</code></td>
+                      <td>{file.event_type || "N/A"}</td>
+                      <td>{formatTimestamp(file.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2>Network Activity ({network.length})</h2>
+          {!network.length ? (
+            <p>
+              No network activity was observed. The current Docker sandbox
+              uses network isolation.
+            </p>
+          ) : (
+            <div className="evidence-table-wrapper">
+              <table className="evidence-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Destination</th>
+                    <th>Port</th>
+                    <th>Protocol</th>
+                    <th>Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {network.map((event, index) => (
+                    <tr key={`network-${index}`}>
+                      <td>{event.event_type || "N/A"}</td>
+                      <td><code>{event.destination || "N/A"}</code></td>
+                      <td>{event.port ?? "N/A"}</td>
+                      <td>{event.protocol || "N/A"}</td>
+                      <td>{formatTimestamp(event.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2>Behavioral Correlations ({correlations.length})</h2>
+          {!correlations.length ? (
+            <p>No behavioral correlations were detected.</p>
+          ) : (
+            <div className="risk-correlation-list">
+              {correlations.map((correlation, index) => {
+                const evidence = Array.isArray(correlation.evidence)
+                  ? correlation.evidence
+                  : [];
+                const confidence =
+                  correlation.confidence != null
+                    ? Math.round(Number(correlation.confidence) * 100)
+                    : null;
+
+                return (
+                  <div
+                    className="risk-correlation-card"
+                    key={`behavior-correlation-${index}`}
+                  >
+                    <div className="risk-correlation-top">
+                      <div>
+                        <h4>
+                          {formatBehaviorName(correlation.behavior)}
+                        </h4>
+                        <span className="risk-correlation-type">
+                          {correlation.relationship || "behavioral correlation"}
+                        </span>
+                      </div>
+                      <span className="risk-correlation-severity">
+                        {String(
+                          correlation.severity || "observed"
+                        ).toUpperCase()}
+                      </span>
+                    </div>
+
+                    <p className="risk-correlation-description">
+                      {correlation.description ||
+                        "Related behavioral evidence was observed."}
+                    </p>
+
+                    <div className="risk-summary">
+                      {confidence != null && (
+                        <div className="risk-card">
+                          <strong>Confidence</strong>
+                          <span>{confidence}%</span>
+                        </div>
+                      )}
+                      {correlation.time_difference_seconds != null && (
+                        <div className="risk-card">
+                          <strong>Time Difference</strong>
+                          <span>
+                            {Number(
+                              correlation.time_difference_seconds
+                            ).toFixed(3)} s
+                          </span>
+                        </div>
+                      )}
+                      <div className="risk-card">
+                        <strong>Evidence</strong>
+                        <span>{evidence.length}</span>
+                      </div>
+                    </div>
+
+                    {evidence.length > 0 && (
+                      <div className="evidence-table-wrapper">
+                        <table className="evidence-table">
+                          <thead>
+                            <tr>
+                              <th>Evidence Type</th>
+                              <th>Details</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {evidence.map((item, evidenceIndex) => {
+                              const type =
+                                item?.type ||
+                                item?.event_type ||
+                                "Evidence";
+                              const details =
+                                item?.command ||
+                                item?.path ||
+                                item?.destination ||
+                                item?.description ||
+                                JSON.stringify(item);
+
+                              return (
+                                <tr
+                                  key={`correlation-evidence-${index}-${evidenceIndex}`}
+                                >
+                                  <td>{type}</td>
+                                  <td><code>{String(details)}</code></td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {riskDisplay.findings.length > 0 && (
+            <section>
+              <h2>
+                Behavioral Risk Findings ({riskDisplay.findings.length})
+              </h2>
+              <div className="risk-finding-list">
+                {riskDisplay.findings.map((finding, index) => (
+                  <div
+                    className="risk-finding"
+                    key={`behavior-finding-${index}`}
+                  >
+                    <div className="risk-finding-content">
+                      <div className="risk-finding-header">
+                        <strong>
+                          {formatBehaviorName(finding.indicator)}
+                        </strong>
+                        {finding.points > 0 && (
+                          <span className="risk-points">
+                            +{finding.points}
+                          </span>
+                        )}
+                      </div>
+                      <p>
+                        {finding.description ||
+                          "No description available."}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+      </div>
+    );
+  }
+  /*
+   * ======================================================
    * STATIC
    * ======================================================
    */
@@ -1650,6 +3222,8 @@ export default function Analysis() {
         {renderHashes(data.hashes)}
 
         {renderIOCs(data.iocs)}
+
+        {renderIOCEnrichment()}
 
         {data.pe && (
           <section>
@@ -1724,8 +3298,8 @@ export default function Analysis() {
         </h1>
 
         <p>
-          Upload samples and inspect static
-          analysis and Ghidra evidence
+          Upload samples and inspect static, Ghidra,
+          and controlled dynamic sandbox evidence
         </p>
       </header>
 
@@ -1778,7 +3352,7 @@ export default function Analysis() {
       disabled
       title="Ghidra analysis requires a compiled binary"
     >
-      Ghidra Unavailable — Binary Required
+      Ghidra Unavailable ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬ Binary Required
     </button>
   ) : (
     <button
@@ -1795,6 +3369,32 @@ export default function Analysis() {
         : "Start Ghidra Analysis"}
     </button>
   )}
+          </div>
+
+          <div className="dynamic-analysis-mode">
+            <h3>Dynamic Analysis</h3>
+
+            <p>
+              <strong>Execution Mode: Synthetic Test</strong>
+            </p>
+
+            <p>
+              The uploaded sample will be transferred into the isolated Docker
+              sandbox, but it will not be executed. The platform will generate
+              controlled synthetic activity for behavioral monitoring.
+            </p>
+
+            <button
+              type="button"
+              onClick={() =>
+                createAnalysis("dynamic", "synthetic")
+              }
+              disabled={startingAnalysis}
+            >
+              {startingAnalysis
+                ? "Starting..."
+                : "Start Synthetic Sandbox Test"}
+            </button>
           </div>
         </section>
       )}
@@ -1867,12 +3467,25 @@ export default function Analysis() {
 
             <button
               type="button"
+              onClick={loadDynamicAnalysis}
+              disabled={loading}
+            >
+              {loading
+                ? "Loading..."
+                : "Load Dynamic Behavior"}
+            </button>
+
+            <button
+              type="button"
               onClick={generateReport}
               disabled={
                 reportLoading ||
                 loading ||
                 analysisStatus !==
-                  "completed"
+                  "completed" ||
+                !["static", "dynamic"].includes(
+                  analysisType
+                )
               }
             >
               {reportLoading
@@ -1904,6 +3517,12 @@ export default function Analysis() {
       {result &&
         resultType === "ghidra" &&
         renderGhidraResult(result)}
+
+      {resultType === "dynamic" &&
+        renderDynamicResult()}
+
+      <AnalysisComparison />
+      <CrossSampleCorrelation />
     </main>
   );
 }

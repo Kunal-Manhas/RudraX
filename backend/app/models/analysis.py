@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from uuid import uuid4
 
@@ -26,6 +27,12 @@ class Analysis(Base):
     analysis_type: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
+    )
+
+    execution_mode: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        default=None,
     )
 
     status: Mapped[str] = mapped_column(

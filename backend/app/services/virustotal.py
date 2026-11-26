@@ -1,6 +1,12 @@
 
 from __future__ import annotations
 
+import base64
+import ipaddress
+import re
+
+from urllib.parse import quote, urlparse
+
 import requests
 
 from backend.app.core.config import settings
@@ -14,87 +20,362 @@ class VirusTotalError(Exception):
     """Raised when VirusTotal lookup fails."""
 
 
-def get_file_report(sha256: str) -> dict:
-    """Look up a file by SHA-256. Does not upload the file."""
-    if not settings.virustotal_api_key:
-        raise VirusTotalError("VirusTotal API key is not configured.")
+# =========================================================
+# COMMON HELPERS
+# =========================================================
 
-    if (
-        len(sha256) != 64
-        or any(c not in "0123456789abcdefABCDEF" for c in sha256)
-    ):
-        raise ValueError("Invalid SHA-256 hash.")
+def _get_headers() -> dict:
+    if not settings.virustotal_api_key:
+        raise VirusTotalError(
+            "VirusTotal API key is not configured."
+        )
+
+    return {
+        "x-apikey": settings.virustotal_api_key,
+        "Accept": "application/json",
+    }
+
+
+def _request_report(endpoint: str, value: str) -> dict:
+    """
+    Perform a read-only VirusTotal API lookup.
+
+    Does not upload files or visit extracted URLs.
+    """
+
+    headers = _get_headers()
 
     try:
         response = requests.get(
-            f"{VT_BASE_URL}/files/{sha256.lower()}",
-            headers={
-                "x-apikey": settings.virustotal_api_key,
-                "Accept": "application/json",
-            },
+            f"{VT_BASE_URL}/{endpoint}",
+            headers=headers,
             timeout=REQUEST_TIMEOUT,
         )
+
     except requests.Timeout as exc:
-        raise VirusTotalError("VirusTotal request timed out.") from exc
+        raise VirusTotalError(
+            "VirusTotal request timed out."
+        ) from exc
+
     except requests.RequestException as exc:
-        raise VirusTotalError("Could not connect to VirusTotal.") from exc
+        raise VirusTotalError(
+            "Could not connect to VirusTotal."
+        ) from exc
 
     if response.status_code == 404:
         return {
             "not_found": True,
-            "sha256": sha256.lower(),
+            "value": value,
         }
 
+    if response.status_code == 400:
+        raise VirusTotalError(
+            "VirusTotal rejected the indicator. "
+            "Check its format."
+        )
+
     if response.status_code == 401:
-        raise VirusTotalError("VirusTotal API key was rejected.")
+        raise VirusTotalError(
+            "VirusTotal API key was rejected."
+        )
 
     if response.status_code == 403:
         raise VirusTotalError(
-            "VirusTotal denied the request. Check your API access."
+            "VirusTotal denied the request. "
+            "Check your API access and quota."
         )
 
     if response.status_code == 429:
         raise VirusTotalError(
-            "VirusTotal rate limit reached. Try again later."
+            "VirusTotal rate limit reached. "
+            "Try again later."
         )
 
     if not response.ok:
         raise VirusTotalError(
-            f"VirusTotal returned HTTP {response.status_code}."
+            f"VirusTotal returned HTTP "
+            f"{response.status_code}."
         )
 
     try:
-        return response.json()
-    except requests.JSONDecodeError as exc:
+        report = response.json()
+
+    except ValueError as exc:
         raise VirusTotalError(
             "VirusTotal returned invalid JSON."
         ) from exc
 
+    if not isinstance(report, dict):
+        raise VirusTotalError(
+            "VirusTotal returned an unexpected response."
+        )
+
+    return report
+
+
+# =========================================================
+# INDICATOR VALIDATION
+# =========================================================
+
+def _validate_hash(value: str) -> str:
+    value = value.strip().lower()
+
+    valid_lengths = {32, 40, 64}
+
+    if len(value) not in valid_lengths:
+        raise ValueError(
+            "Invalid file hash. Expected MD5, SHA-1 or SHA-256."
+        )
+
+    if not re.fullmatch(r"[0-9a-f]+", value):
+        raise ValueError(
+            "File hash must contain hexadecimal characters only."
+        )
+
+    return value
+
+
+def _validate_ip(value: str) -> str:
+    try:
+        return ipaddress.ip_address(value.strip()).compressed
+
+    except ValueError as exc:
+        raise ValueError(
+            "Invalid IP address."
+        ) from exc
+
+
+def _validate_domain(value: str) -> str:
+    value = value.strip().rstrip(".").lower()
+
+    if not value or len(value) > 253:
+        raise ValueError("Invalid domain name.")
+
+    if "://" in value or "/" in value or "@" in value:
+        raise ValueError("Invalid domain name.")
+
+    try:
+        value = value.encode("idna").decode("ascii")
+
+    except UnicodeError as exc:
+        raise ValueError("Invalid domain name.") from exc
+
+    labels = value.split(".")
+
+    if len(labels) < 2:
+        raise ValueError("Domain must contain at least one dot.")
+
+    for label in labels:
+        if (
+            not label
+            or len(label) > 63
+            or not re.fullmatch(
+                r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
+                label,
+            )
+        ):
+            raise ValueError("Invalid domain name.")
+
+    return value
+
+
+def _validate_url(value: str) -> str:
+    value = value.strip()
+
+    if len(value) > 2048:
+        raise ValueError("URL is too long.")
+
+    try:
+        parsed = urlparse(value)
+
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+        ):
+            raise ValueError(
+                "Only valid HTTP and HTTPS URLs are supported."
+            )
+
+        # Accessing port also validates malformed port values.
+        _ = parsed.port
+
+    except ValueError as exc:
+        raise ValueError("Invalid URL.") from exc
+
+    return value
+
+
+# =========================================================
+# VIRUSTOTAL URL IDENTIFIER
+# =========================================================
+
+def generate_url_id(url: str) -> str:
+    """
+    Generate the VirusTotal URL identifier.
+
+    VirusTotal expects URL-safe Base64 without padding.
+    This does not visit or resolve the URL.
+    """
+
+    url = _validate_url(url)
+
+    encoded = base64.urlsafe_b64encode(
+        url.encode("utf-8")
+    ).decode("ascii")
+
+    return encoded.rstrip("=")
+
+
+# =========================================================
+# EXISTING FILE HASH LOOKUP
+# =========================================================
+
+def get_file_report(sha256: str) -> dict:
+    """
+    Look up a file by SHA-256.
+
+    Does not upload the file.
+    """
+
+    sha256 = _validate_hash(sha256)
+
+    if len(sha256) != 64:
+        raise ValueError(
+            "This function requires a SHA-256 hash."
+        )
+
+    return _request_report(
+        f"files/{quote(sha256, safe='')}",
+        sha256,
+    )
+
+
+# =========================================================
+# GENERAL IOC LOOKUP
+# =========================================================
+
+def get_ioc_report(
+    ioc_type: str,
+    value: str,
+) -> dict:
+    """
+    Retrieve a VirusTotal report for an IOC.
+
+    Supported types:
+        ip
+        domain
+        url
+        hash
+
+    This function only makes a VirusTotal API request.
+    It does not connect directly to the indicator.
+    """
+
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("IOC value cannot be empty.")
+
+    ioc_type = ioc_type.strip().lower()
+
+    if ioc_type in {"ip", "ip_address", "ips"}:
+
+        normalized = _validate_ip(value)
+
+        endpoint = (
+            "ip_addresses/"
+            + quote(normalized, safe="")
+        )
+
+    elif ioc_type in {"domain", "domains"}:
+
+        normalized = _validate_domain(value)
+
+        endpoint = (
+            "domains/"
+            + quote(normalized, safe="")
+        )
+
+    elif ioc_type in {"url", "urls"}:
+
+        normalized = _validate_url(value)
+
+        url_id = generate_url_id(normalized)
+
+        endpoint = (
+            "urls/"
+            + quote(url_id, safe="")
+        )
+
+    elif ioc_type in {
+        "hash",
+        "file_hash",
+        "md5",
+        "sha1",
+        "sha256",
+    }:
+
+        normalized = _validate_hash(value)
+
+        endpoint = (
+            "files/"
+            + quote(normalized, safe="")
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported IOC type: {ioc_type}"
+        )
+
+    return _request_report(
+        endpoint,
+        normalized,
+    )
+
+
+# =========================================================
+# EXISTING FILE REPORT NORMALIZER
+# =========================================================
 
 def normalize_report(report: dict) -> dict:
-    """Extract the main useful fields from a VirusTotal v3 report."""
+    """
+    Extract the main useful fields from a VirusTotal
+    file report.
+
+    Preserves the existing file-analysis response format.
+    """
 
     if report.get("not_found"):
-        sha256 = report.get("sha256")
+        sha256 = report.get("sha256") or report.get("value")
+
         return {
             "source": "VirusTotal",
             "sha256": sha256,
             "found": False,
-            "message": "No report found for this hash in VirusTotal.",
+            "message": (
+                "No report found for this hash in VirusTotal."
+            ),
             "detections": [],
             "last_analysis_stats": {},
-            "permalink": f"https://www.virustotal.com/gui/file/{sha256}",
+            "permalink": (
+                f"https://www.virustotal.com/gui/file/{sha256}"
+            ),
         }
 
     data = report.get("data", {})
     attributes = data.get("attributes", {})
 
     stats = attributes.get("last_analysis_stats") or {}
-    engine_results = attributes.get("last_analysis_results") or {}
+    engine_results = (
+        attributes.get("last_analysis_results") or {}
+    )
 
     detections = []
+
     for engine, result in engine_results.items():
-        if result.get("category") in {"malicious", "suspicious"}:
+
+        if result.get("category") in {
+            "malicious",
+            "suspicious",
+        }:
             detections.append({
                 "engine": engine,
                 "category": result.get("category"),
@@ -123,5 +404,136 @@ def normalize_report(report: dict) -> dict:
         },
         "tags": attributes.get("tags") or [],
         "detections": detections,
-        "permalink": f"https://www.virustotal.com/gui/file/{sha256}",
+        "permalink": (
+            f"https://www.virustotal.com/gui/file/{sha256}"
+        ),
+    }
+
+
+# =========================================================
+# GENERAL IOC REPORT NORMALIZER
+# =========================================================
+
+def normalize_ioc_report(
+    ioc_type: str,
+    value: str,
+    report: dict,
+) -> dict:
+    """
+    Normalize VirusTotal reports for IPs, domains,
+    URLs and file hashes.
+    """
+
+    ioc_type = ioc_type.strip().lower()
+
+    type_aliases = {
+        "ips": "ip",
+        "ip_address": "ip",
+        "domains": "domain",
+        "urls": "url",
+        "file_hash": "hash",
+        "md5": "hash",
+        "sha1": "hash",
+        "sha256": "hash",
+    }
+
+    ioc_type = type_aliases.get(ioc_type, ioc_type)
+
+    if report.get("not_found"):
+        return {
+            "source": "VirusTotal",
+            "ioc_type": ioc_type,
+            "value": value,
+            "found": False,
+            "message": (
+                "No report found for this indicator in VirusTotal."
+            ),
+            "reputation": None,
+            "last_analysis_stats": {},
+            "detections": [],
+            "permalink": None,
+        }
+
+    data = report.get("data") or {}
+    attributes = data.get("attributes") or {}
+
+    if not isinstance(attributes, dict):
+        attributes = {}
+
+    stats = attributes.get("last_analysis_stats") or {}
+    engine_results = (
+        attributes.get("last_analysis_results") or {}
+    )
+
+    detections = []
+
+    if isinstance(engine_results, dict):
+
+        for engine, result in engine_results.items():
+
+            if not isinstance(result, dict):
+                continue
+
+            if result.get("category") in {
+                "malicious",
+                "suspicious",
+            }:
+                detections.append({
+                    "engine": engine,
+                    "category": result.get("category"),
+                    "result": result.get("result"),
+                })
+
+    stats_keys = (
+        "malicious",
+        "suspicious",
+        "undetected",
+        "harmless",
+        "timeout",
+        "failure",
+        "type-unsupported",
+    )
+
+    normalized_stats = {
+        key: stats.get(key, 0)
+        for key in stats_keys
+    }
+
+    resource_id = data.get("id") or value
+
+    permalink_paths = {
+        "ip": "ip-address",
+        "domain": "domain",
+        "url": "url",
+        "hash": "file",
+    }
+
+    permalink_type = permalink_paths.get(ioc_type)
+
+    permalink = None
+
+    if permalink_type and resource_id:
+        permalink = (
+            "https://www.virustotal.com/gui/"
+            f"{permalink_type}/{resource_id}"
+        )
+
+    return {
+        "source": "VirusTotal",
+        "ioc_type": ioc_type,
+        "value": value,
+        "found": True,
+        "reputation": attributes.get("reputation"),
+        "last_analysis_date": attributes.get(
+            "last_analysis_date"
+        ),
+        "last_analysis_stats": normalized_stats,
+        "detections": detections[:50],
+        "tags": attributes.get("tags") or [],
+        "country": attributes.get("country"),
+        "as_owner": attributes.get("as_owner"),
+        "network": attributes.get("network"),
+        "meaningful_name": attributes.get("meaningful_name"),
+        "file_type": attributes.get("type_description"),
+        "permalink": permalink,
     }

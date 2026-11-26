@@ -1,6 +1,6 @@
 from backend.app.core.config import settings
 from backend.app.db.session import Base
-from backend.app.models import analysis, sample
+from backend.app.models import analysis, sample, ioc
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config

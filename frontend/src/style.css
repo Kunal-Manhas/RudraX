@@ -1,3 +1,4 @@
+
 * {
   box-sizing: border-box;
 }
@@ -1178,5 +1179,482 @@ button:disabled {
 
   .report-list-item {
     flex-direction: column;
+  }
+}
+/* Investigation report â€” clean DFIR document system */
+.investigation-report{--ri:#172033;--rm:#64748b;--rl:#dbe3ee;--ra:#174ea6;width:min(100%,1120px);margin:30px auto;padding:clamp(20px,3vw,42px);border:1px solid #d9e1ec;border-radius:14px;background:#fff;color:var(--ri);box-shadow:0 18px 48px rgba(2,8,23,.24);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55}
+.investigation-report .report-cover{padding-bottom:22px;border-bottom:2px solid #172033}
+.investigation-report .report-brand-row{display:flex;align-items:center;gap:10px;padding-bottom:24px;border-bottom:1px solid var(--rl)}
+.investigation-report .report-brand-mark{display:grid;width:34px;height:34px;place-items:center;border-radius:8px;background:#172033;color:#fff;font-size:12px;font-weight:800}
+.investigation-report .report-brand-name,.investigation-report .report-confidentiality{color:#34445d;font-size:10px;font-weight:800;letter-spacing:.13em}
+.investigation-report .report-confidentiality{margin-left:auto;color:#64748b;text-align:right}
+.investigation-report .report-header{align-items:center;padding:28px 0 22px;border:0}
+.investigation-report .report-eyebrow{display:block;margin:0 0 7px;color:var(--ra);font-size:10px;font-weight:800;letter-spacing:.16em}
+.investigation-report .report-title-group h2{margin:0;color:#111c2f;font-size:clamp(27px,4vw,38px);font-weight:780;letter-spacing:-.035em;line-height:1.12}
+.investigation-report .report-version{margin:8px 0 0;color:var(--rm);font-size:12px}
+.investigation-report .report-header-actions{display:flex;align-items:center;gap:12px}
+.investigation-report .report-severity{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:7px 12px;border-radius:999px;font-size:10px;letter-spacing:.08em}
+.investigation-report .severity-minimal{border-color:#cbd5e1;background:#f1f5f9;color:#334155}
+.investigation-report .severity-low{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
+.investigation-report .severity-medium{border-color:#fed7aa;background:#fff7ed;color:#c2410c}
+.investigation-report .severity-high{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
+.investigation-report .report-export-button{padding:9px 13px;border:1px solid #172033;border-radius:7px;background:#172033;color:#fff;font-size:12px}
+.investigation-report .report-meta-strip{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:14px;padding:16px;border:1px solid var(--rl);border-radius:9px;background:#f7f9fc}
+.investigation-report .report-meta-strip span,.investigation-report .report-overview-item span{display:block;margin-bottom:5px;color:var(--rm);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.investigation-report .report-meta-strip strong{display:block;color:#1e293b;font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.investigation-report .report-overview{margin-top:22px;padding:20px;border:1px solid #cbd8e8;border-left:4px solid var(--ra);border-radius:9px;background:#f7faff}
+.investigation-report .report-overview-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.investigation-report .report-overview-heading .report-eyebrow{margin-bottom:3px}
+.investigation-report .report-overview-heading h3{margin:0;color:#172033;font-size:18px}
+.investigation-report .report-overview-type{color:#52647e;font-size:9px;font-weight:800;letter-spacing:.1em;text-align:right}
+.investigation-report .report-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.investigation-report .report-overview-item{min-width:0;padding:12px;border:1px solid #dce5f0;border-radius:7px;background:#fff}
+.investigation-report .report-overview-item strong{color:#172033;font-size:20px;font-weight:750;overflow-wrap:anywhere}
+.investigation-report .report-overview-note{margin:14px 0 0;color:#52647e;font-size:11px;line-height:1.6}
+.investigation-report .report-block{margin-top:24px;padding-top:20px;border-top:1px solid var(--rl)}
+.investigation-report .report-block>h3{display:flex;align-items:center;gap:10px;margin:0 0 14px;color:#172033;font-size:16px;font-weight:750}
+.investigation-report .report-grid>div,.investigation-report .report-ioc-grid>div,.investigation-report .report-hashes>div,.investigation-report .report-risk-grid>div,.investigation-report .report-list-item{border-color:var(--rl);border-radius:8px;background:#fff}
+.investigation-report .report-grid>div,.investigation-report .report-ioc-grid>div{padding:13px 14px}
+.investigation-report .report-grid span,.investigation-report .report-ioc-grid span,.investigation-report .report-risk-grid span,.investigation-report .report-hashes span{color:#64748b;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.investigation-report .report-grid strong,.investigation-report .report-ioc-grid strong,.investigation-report .report-risk-grid strong{color:#172033;font-size:14px}
+.investigation-report .report-hashes>div{padding:13px 14px}
+.investigation-report .report-hashes code,.investigation-report .report-list-item code{color:#1d4e89;font-size:11px;overflow-wrap:anywhere;word-break:break-word}
+.investigation-report .report-risk-grid>div{padding:16px}
+.investigation-report .report-risk-grid strong{font-size:20px}
+.investigation-report .report-risk-score strong{color:var(--ra);font-size:30px}
+.investigation-report .report-description,.investigation-report .report-list-item p,.investigation-report .report-conclusion p{color:#52647e;font-size:12px}
+.investigation-report .report-list-item{padding:14px 15px;border-left:3px solid #cbd5e1}
+.investigation-report .report-list-item strong{color:#172033;font-size:12px}
+.investigation-report .report-list-item>span{color:#334155}
+.investigation-report .report-chips span{border-color:#dbe3ee;background:#f1f5f9;color:#334155}
+.investigation-report .report-empty{padding:12px 14px;border:1px dashed #cbd5e1;border-radius:7px;background:#f8fafc;color:#64748b;font-size:12px}
+.investigation-report .report-conclusion{padding:18px;border:1px solid #cbd8e8;border-radius:9px;background:#f7faff}
+.investigation-report .report-conclusion>h3{margin-bottom:8px}
+.investigation-report .report-footer{display:flex;justify-content:space-between;gap:12px;margin-top:28px;padding-top:12px;border-top:1px solid var(--rl);color:#64748b;font-size:9px;letter-spacing:.04em}
+@media(max-width:700px){.investigation-report .report-meta-strip{grid-template-columns:1fr}.investigation-report .report-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.investigation-report .report-header-actions{align-items:flex-start;flex-direction:column}.investigation-report .report-brand-name{font-size:9px}}
+@media print{.investigation-report{width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#172033!important;background:#fff!important}.investigation-report .report-cover{border-bottom:2px solid #172033!important}.investigation-report .report-overview,.investigation-report .report-conclusion{background:#f7faff!important}.investigation-report .report-meta-strip,.investigation-report .report-overview-item,.investigation-report .report-grid>div,.investigation-report .report-ioc-grid>div,.investigation-report .report-hashes>div,.investigation-report .report-risk-grid>div,.investigation-report .report-list-item{background:#fff!important}.investigation-report .report-footer{break-inside:avoid}}
+
+
+/* Investigation report pagination and threat-intelligence hierarchy */
+.investigation-report .report-threat-intel-summary {
+  margin-bottom: 18px;
+}
+.investigation-report .report-threat-intel > h3:not(:first-child) {
+  margin-top: 18px;
+}
+@media print {
+  .investigation-report .report-threat-intel-summary {
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+  .investigation-report .report-threat-intel > h3 {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+}
+
+
+/* Investigation report: keep the threat-intelligence title with its summary. */
+.investigation-report .report-threat-intel-summary {
+  display: block;
+  margin-bottom: 18px;
+}
+
+.investigation-report .report-threat-intel-summary > h3 {
+  margin-bottom: 8px;
+}
+
+.investigation-report .report-threat-intel-summary .report-description {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.investigation-report .report-threat-intel > h3:not(:first-child) {
+  margin-top: 18px;
+}
+
+@media print {
+  .investigation-report .report-threat-intel-summary {
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
+  .investigation-report .report-threat-intel-summary > h3 {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  .investigation-report .report-threat-intel > h3 {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  /* Reduce excess vertical whitespace while retaining readable evidence cards. */
+  .investigation-report .report-block {
+    margin-top: 8px !important;
+    margin-bottom: 8px !important;
+    padding-top: 12px !important;
+  }
+
+  .investigation-report .report-grid {
+    gap: 6px !important;
+  }
+
+  .investigation-report .report-list {
+    gap: 7px !important;
+  }
+
+  .investigation-report .report-list-item {
+    padding: 10px 12px !important;
+  }
+
+  .investigation-report .report-footer {
+    margin-top: 16px !important;
+  }
+}
+
+
+/* Final print refinement: compact VT metrics and evidence cards. */
+@media print {
+  .investigation-report .report-threat-intel-summary .report-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .investigation-report .report-threat-intel-summary .report-grid > div {
+    padding: 7px 8px !important;
+  }
+
+  .investigation-report .report-threat-intel-summary .report-grid span {
+    margin-bottom: 3px !important;
+    font-size: 7pt !important;
+  }
+
+  .investigation-report .report-threat-intel-summary .report-grid strong {
+    font-size: 11pt !important;
+  }
+
+  .investigation-report .report-threat-intel .report-list-item {
+    padding: 7px 9px !important;
+  }
+
+  .investigation-report .report-threat-intel .report-list-item p {
+    margin-top: 4px !important;
+    margin-bottom: 4px !important;
+    line-height: 1.25 !important;
+  }
+
+  .investigation-report .report-threat-intel .report-description {
+    margin-top: 7px !important;
+    line-height: 1.3 !important;
+  }
+}
+
+
+/* ======================================================
+   ANALYSIS COMPARISON
+====================================================== */
+.analysis-comparison {
+  margin: 28px 0;
+  padding: 22px;
+  border: 1px solid #273449;
+  border-radius: 12px;
+  background: #111827;
+}
+
+.analysis-comparison-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.analysis-comparison-heading h2 {
+  margin: 4px 0 8px;
+}
+
+.analysis-comparison-heading p:not(.comparison-eyebrow) {
+  margin: 0;
+  color: #9ca3af;
+}
+
+.comparison-eyebrow {
+  margin: 0;
+  color: #60a5fa;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.comparison-scope-badge {
+  padding: 7px 10px;
+  border: 1px solid #1d4ed8;
+  border-radius: 999px;
+  color: #bfdbfe;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.comparison-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+}
+
+.comparison-form label {
+  display: grid;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.comparison-form input {
+  width: 100%;
+  min-width: 0;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+
+.comparison-error {
+  margin: 14px 0 0;
+  color: #fca5a5;
+}
+
+.comparison-results {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.comparison-sample-card,
+.comparison-risk-grid article,
+.comparison-count-grid > div,
+.comparison-change-group {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #273449;
+  border-radius: 9px;
+  background: #0b1120;
+}
+
+.comparison-sample-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.comparison-sample-card span,
+.comparison-risk-grid article > span,
+.comparison-count-grid span {
+  display: block;
+  margin-bottom: 7px;
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+
+.comparison-sample-card strong,
+.comparison-sample-card code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #e5e7eb;
+  font-size: 13px;
+}
+
+.comparison-sample-card p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #86efac;
+  font-size: 12px;
+}
+
+.comparison-risk-grid,
+.comparison-count-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.comparison-risk-grid article strong {
+  display: block;
+  color: #f9fafb;
+  font-size: 24px;
+}
+
+.comparison-risk-grid article small {
+  margin-left: 3px;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.comparison-risk-grid article em {
+  display: block;
+  margin-top: 4px;
+  color: #9ca3af;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.comparison-count-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.comparison-count-grid strong {
+  color: #f9fafb;
+  font-size: 21px;
+}
+
+.comparison-section h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.comparison-change-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.comparison-change-group h4 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 9px;
+  color: #e5e7eb;
+  font-size: 13px;
+}
+
+.comparison-change-group h4 span {
+  color: #93c5fd;
+}
+
+.comparison-change-group ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 17px;
+}
+
+.comparison-change-group li {
+  overflow-wrap: anywhere;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.comparison-empty {
+  margin: 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.comparison-disclaimer {
+  margin: 0;
+  padding: 12px;
+  border-left: 3px solid #64748b;
+  background: #172033;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .comparison-form,
+  .comparison-sample-card,
+  .comparison-risk-grid,
+  .comparison-count-grid,
+  .comparison-change-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-comparison-heading {
+    flex-direction: column;
+  }
+}
+
+/* Cross-sample IOC correlation */
+.cross-sample-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.cross-sample-scope-badge {
+  border-color: #475569;
+  color: #cbd5e1;
+}
+.cross-sample-results {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.cross-sample-source-card {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+}
+.cross-sample-match-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.cross-sample-match-card {
+  display: grid;
+  gap: 10px;
+}
+.cross-sample-match-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cross-sample-match-heading h3 {
+  margin: 0 0 6px;
+  color: #f9fafb;
+  font-size: 15px;
+}
+.cross-sample-match-heading code {
+  color: #cbd5e1;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.cross-sample-match-heading > strong {
+  flex: 0 0 auto;
+  color: #86efac;
+  font-size: 12px;
+}
+.cross-sample-match-meta,
+.cross-sample-provenance {
+  margin: 0;
+  color: #9ca3af;
+  font-size: 11px;
+}
+.cross-sample-evidence-title {
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cross-sample-indicator-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+}
+.cross-sample-indicator-list li {
+  color: #dbeafe;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.cross-sample-indicator-list strong {
+  color: #93c5fd;
+}
+.cross-sample-empty {
+  padding: 18px;
+}
+@media (max-width: 760px) {
+  .cross-sample-form,
+  .cross-sample-source-card {
+    grid-template-columns: 1fr;
   }
 }
