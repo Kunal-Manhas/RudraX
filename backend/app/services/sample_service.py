@@ -229,7 +229,16 @@ async def store_cloud_sample(file: UploadFile, filename: str, db: Session) -> Sa
 
 
 def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
+    from backend.app.services.triage import fixture_approved
+
     sha256 = hashlib.sha256(payload).hexdigest()
+    try:
+        decoded = payload.decode("utf-8")
+        text_fixture = all(c.isprintable() or c in "\t\r\n" for c in decoded)
+    except UnicodeDecodeError:
+        text_fixture = False
+    if not text_fixture and not fixture_approved(payload, sha256):
+        raise ValueError("Cloud uploads must be plain text or an operator-approved harmless PE fixture.")
     lock_admission(db)
     existing = db.scalar(select(Sample).where(Sample.sha256 == sha256))
     if existing:

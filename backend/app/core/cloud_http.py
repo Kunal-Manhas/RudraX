@@ -1,5 +1,6 @@
 import asyncio
 from hmac import compare_digest
+import re
 
 from starlette.responses import JSONResponse
 
@@ -12,6 +13,11 @@ class CloudHTTP:
         self.upload_active = False
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and settings.profile != "cloud" and scope["method"] == "POST" and re.fullmatch(
+            r"/api/v1/analyses/[^/]+/external/?", scope["path"]
+        ):
+            await JSONResponse({"detail": "External analysis is unavailable."}, 503)(scope, receive, send)
+            return
         if (
             settings.profile != "cloud" or scope["type"] != "http"
             or not scope["path"].startswith("/api/v1/")
@@ -26,7 +32,10 @@ class CloudHTTP:
             await JSONResponse({"detail": "Demo access required."}, 401)(scope, receive, send)
             return
 
-        if scope["method"] != "POST" or scope["path"].rstrip("/") != "/api/v1/samples/upload":
+        uploads_file = scope["path"].rstrip("/") == "/api/v1/samples/upload" or re.fullmatch(
+            r"/api/v1/analyses/[^/]+/external/?", scope["path"]
+        )
+        if scope["method"] != "POST" or not uploads_file:
             await self.app(scope, receive, send)
             return
 

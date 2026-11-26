@@ -18,5 +18,7 @@ class CloudJob(Base):
     available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claim_token: Mapped[str | None] = mapped_column(String(36))
     external_task_id: Mapped[str | None] = mapped_column(String(255))
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submission_started: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_code: Mapped[str | None] = mapped_column(String(50))
     payload: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)

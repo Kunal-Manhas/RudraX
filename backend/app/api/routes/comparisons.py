@@ -3,7 +3,7 @@ import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -334,7 +334,9 @@ def find_related_samples(
         .join(Analysis, IOC.analysis_id == Analysis.id)
         .join(Sample, Analysis.sample_id == Sample.id)
         .where(
-            Analysis.analysis_type == "static",
+            or_(Analysis.analysis_type == "static", and_(
+                Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external",
+            )),
             Analysis.status == "completed",
             Analysis.id != source_analysis.id,
             Sample.id != source_sample.id,

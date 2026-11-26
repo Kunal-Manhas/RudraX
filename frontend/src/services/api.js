@@ -29,6 +29,19 @@ export function makeApiFetch(apiOrigin, getToken) {
 
 export const apiFetch = makeApiFetch(origin, () => accessToken);
 
+export async function getProviderStage(analysisId, stage, options) {
+  if (!["reputation", "external"].includes(stage)) throw new Error("Unknown analysis stage.");
+  const response = await apiFetch(
+    `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/${stage}`,
+    options,
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`);
+  }
+  return data;
+}
+
 export async function getGhidraEvidence(analysisId) {
   const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/evidence`

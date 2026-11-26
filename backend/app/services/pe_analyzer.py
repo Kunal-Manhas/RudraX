@@ -22,10 +22,14 @@ def analyze_pe(path: str) -> dict:
 
     pe = pefile.PE(
         str(sample_path),
-        fast_load=False,
+        fast_load=True,
     )
 
     try:
+        pe.parse_data_directories(directories=[
+            pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"],
+            pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_EXPORT"],
+        ])
         sections = []
 
         for section in pe.sections:
@@ -108,15 +112,36 @@ def analyze_pe(path: str) -> dict:
             imports
         )
 
+        exports = [
+            {"name": symbol.name.decode("ascii", "replace") if symbol.name else None,
+             "ordinal": symbol.ordinal}
+            for symbol in getattr(getattr(pe, "DIRECTORY_ENTRY_EXPORT", None), "symbols", [])[:4096]
+        ]
+        directories = pe.OPTIONAL_HEADER.DATA_DIRECTORY
+        index = pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_SECURITY"]
+        security = directories[index] if len(directories) > index else None
+        signature = None
+        if security and security.VirtualAddress and security.Size:
+            offset, size = security.VirtualAddress, security.Size
+            signature = {
+                "offset": offset, "size": size,
+                "within_file": offset + size <= sample_path.stat().st_size,
+                "verified": False,
+            }
         return {
+            "exports": exports,
+            "certificate_table": signature,
+            "packing_indicators": [
+                {"section": section["name"], "reason": "high_entropy_executable_section"}
+                for section in sections
+                if section["executable"] and section["raw_size"] >= 512 and section["entropy"] >= 7.2
+            ],
             "architecture": (
                 "x64"
                 if pe.FILE_HEADER.Machine == 0x8664
                 else "x86"
                 if pe.FILE_HEADER.Machine == 0x14C
-                else hex(
-                    pe.FILE_HEADER.Machine
-                )
+                else {0xAA64: "arm64", 0x1C4: "arm"}.get(pe.FILE_HEADER.Machine, hex(pe.FILE_HEADER.Machine))
             ),
 
             "entry_point": hex(

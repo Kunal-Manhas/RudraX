@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
+import json
 from uuid import uuid4
 
 from sqlalchemy import func, select, text
@@ -14,10 +15,13 @@ from backend.app.models.sample import Sample
 from backend.app.services.ioc_persistence import persist_extracted_iocs
 from backend.app.services.lightweight_static import LightweightStaticProvider
 from backend.app.services.providers import ProviderError, StaticAnalysisProvider
+from backend.app.services import triage, triage_evidence
 
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2
+EXTERNAL_DEADLINE = timedelta(minutes=20)
+POLL_DELAY = 20
 
 
 class CloudCapacityError(Exception):
@@ -33,24 +37,44 @@ def lock_admission(db: Session) -> None:
     _lock(db, 69021801)
 
 
-def latest_cloud_analysis(db: Session, sample_id: str) -> Analysis | None:
+def latest_cloud_analysis(
+    db: Session, sample_id: str, analysis_type: str = "static", *, mode: str | None = None,
+) -> Analysis | None:
     return db.scalar(
-        select(Analysis).join(CloudJob).where(Analysis.sample_id == sample_id)
+        select(Analysis).join(CloudJob).where(
+            Analysis.sample_id == sample_id, Analysis.analysis_type == analysis_type,
+            Analysis.execution_mode == mode,
+        )
         .order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(1)
     )
 
 
 def queue_static(db: Session, sample_id: str, payload: bytes) -> None:
+    _queue_job(db, sample_id, payload)
+
+
+def queue_external(db: Session, sample_id: str, payload: bytes) -> Analysis:
+    lock_admission(db)
+    existing = latest_cloud_analysis(db, sample_id, "dynamic", mode="external")
+    return existing or _queue_job(db, sample_id, payload, external=True)
+
+
+def _queue_job(db: Session, sample_id: str, payload: bytes, *, external: bool = False) -> Analysis:
     count, active = db.execute(select(
         func.count(), func.count(CloudJob.available_at),
     )).one()
     if count >= settings.cloud_result_limit or active >= settings.cloud_queue_limit:
         raise CloudCapacityError
     now = _now()
-    analysis = Analysis(sample_id=sample_id, analysis_type="static", status="queued", created_at=now)
+    analysis = Analysis(
+        sample_id=sample_id, analysis_type="dynamic" if external else "static",
+        execution_mode="external" if external else None, status="queued", created_at=now,
+    )
     db.add(analysis)
     db.flush()
-    db.add(CloudJob(analysis_id=analysis.id, payload=payload, available_at=now))
+    db.add(CloudJob(analysis_id=analysis.id, payload=payload, available_at=now,
+                    consent_at=now if external else None))
+    return analysis
 
 
 def _now() -> datetime:
@@ -79,16 +103,36 @@ def _claim(db: Session):
         .limit(1).with_for_update(skip_locked=True)
     ):
         analysis = db.get(Analysis, job.analysis_id)
-        if job.attempts >= MAX_ATTEMPTS or not job.payload:
+        external = analysis.execution_mode == "external"
+        if external:
+            error = external_claim_error(job, analysis, now)
+            if error:
+                _finish(job, analysis, "failed", error)
+                db.flush()
+                continue
+        elif job.attempts >= MAX_ATTEMPTS or not job.payload:
             _finish(job, analysis, "failed", "interrupted")
             db.flush()
             continue
         sample = db.get(Sample, analysis.sample_id)
-        job.attempts += 1
+        if not external:
+            job.attempts += 1
         job.claim_token = str(uuid4())
-        job.available_at = now + timedelta(seconds=settings.job_timeout_seconds + 30)
+        operation_budget = (
+            2 * (settings.triage_timeout_seconds + 8) if external else settings.job_timeout_seconds
+        )
+        job.available_at = now + timedelta(seconds=operation_budget + 30)
         analysis.status = "running"
-        analysis.started_at = now
+        analysis.started_at = analysis.started_at or now
+        if external:
+            payload = None
+            if not job.external_task_id:
+                payload = job.payload
+                # Fence the non-idempotent POST and erase its bytes before making the request.
+                job.submission_started = now
+                job.payload = None
+            return (job.analysis_id, job.claim_token, payload,
+                    {"external": True, "sample_id": job.external_task_id, "sha256": sample.sha256}), 0
         return (
             job.analysis_id, job.claim_token, job.payload,
             {"original_filename": sample.filename, "file_type": sample.file_type,
@@ -96,6 +140,19 @@ def _claim(db: Session):
         ), 0
     next_run = db.scalar(select(func.min(CloudJob.available_at)))
     return None, _delay(next_run, now) if next_run else None
+
+
+def external_claim_error(job: CloudJob, analysis: Analysis, now: datetime) -> str | None:
+    created = analysis.created_at
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    if now >= created + EXTERNAL_DEADLINE:
+        return "terminal_timeout"
+    if not triage.triage_available() or not job.consent_at:
+        return "unavailable"
+    if not job.external_task_id and (job.submission_started or not job.payload):
+        return "submission_uncertain"
+    return None
 
 
 def _delay(when: datetime, now: datetime) -> float:
@@ -111,6 +168,9 @@ def process_next(provider: StaticAnalysisProvider | None = None) -> float | None
         return delay
 
     analysis_id, token, payload, metadata = task
+    if metadata.get("external"):
+        process_external(analysis_id, token, payload, metadata)
+        return 0
     result = error = None
     try:
         result = (provider or LightweightStaticProvider()).analyze(payload, metadata)
@@ -141,6 +201,56 @@ def process_next(provider: StaticAnalysisProvider | None = None) -> float | None
             persist_extracted_iocs(db, analysis_id, result.get("iocs", {}))
             _finish(job, analysis, "completed")
     return 0
+
+
+def process_external(analysis_id: str, token: str, payload: bytes | None, metadata: dict) -> None:
+    external_id = metadata["sample_id"]
+    digest = metadata["sha256"]
+    submitting = external_id is None
+    result = error = None
+    try:
+        if submitting:
+            external_id = triage.submit_fixture(payload or b"", digest, consent=True)
+        else:
+            summary, task, report = triage.get_task_report(external_id, digest)
+            if report is not None:
+                result = triage_evidence.normalize_report(external_id, digest, summary, task, report)
+                if len(json.dumps(result).encode()) > 1024 * 1024:
+                    raise ProviderError("Normalized report too large.", code="response_limit")
+    except ProviderError as exc:
+        error = exc
+    except Exception:
+        error = ProviderError("External analysis failed.", code="invalid_response")
+
+    with SessionLocal.begin() as db:
+        job = db.scalar(select(CloudJob).where(
+            CloudJob.analysis_id == analysis_id, CloudJob.claim_token == token,
+        ).with_for_update())
+        if job is None:
+            return
+        analysis = db.get(Analysis, analysis_id)
+        if error:
+            if not submitting and error.retryable and job.attempts < 3:
+                job.attempts += 1
+                job.error_code = error.code
+                job.available_at = _now() + timedelta(seconds=60 * job.attempts)
+                job.claim_token = None
+            else:
+                code = error.code
+                if submitting and code in {"timeout", "provider_unavailable", "invalid_response", "response_limit"}:
+                    code = "submission_uncertain"
+                _finish(job, analysis, "failed", code)
+        elif result is not None:
+            analysis.result_data = result
+            if result["evidence_verified"]:
+                persist_extracted_iocs(db, analysis_id, result["iocs"])
+            _finish(job, analysis, "completed")
+        else:
+            job.external_task_id = external_id
+            job.attempts = 0
+            job.error_code = None
+            job.claim_token = None
+            job.available_at = _now() + timedelta(seconds=POLL_DELAY)
 
 
 async def run_cloud_worker(wake: asyncio.Event, stop: asyncio.Event) -> None:

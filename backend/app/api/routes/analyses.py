@@ -18,6 +18,7 @@ from backend.app.models.ioc import IOC
 from backend.app.services.job_queue import enqueue_analysis
 
 from correlation.behavior_risk_scoring import (
+    assess_external_behavior,
     calculate_behavior_risk,
     has_verified_behavior_evidence,
     unassessed_behavior_risk,
@@ -292,6 +293,11 @@ def get_analysis_behavior(
             ),
         )
 
+    if analysis.execution_mode == "external":
+        if analysis.status != "completed" or not analysis.result_data:
+            raise HTTPException(409, "External evidence is unavailable.")
+        return {"analysis_id": analysis.id, "status": analysis.status, "behavior": analysis.result_data}
+
     if analysis.status != "completed" or not analysis.result_path:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -373,6 +379,10 @@ def get_analysis_behavior_risk(
                 "available for dynamic analyses."
             ),
         )
+
+    if analysis.execution_mode == "external":
+        return {"analysis_id": analysis.id, "status": analysis.status,
+                "risk": assess_external_behavior(analysis.status, analysis.result_data)}
 
     if analysis.status != "completed" or not analysis.result_path:
         raise HTTPException(
@@ -618,6 +628,16 @@ def get_analysis_report(
             threat_intelligence=threat_intelligence,
             sample_metadata=sample_metadata,
         )
+
+    elif analysis.execution_mode == "external":
+        if analysis.status != "completed" or not analysis.result_data:
+            raise HTTPException(409, "External evidence is unavailable.")
+        report = {
+            "report_type": "external_dynamic",
+            "sample": sample_metadata,
+            "evidence": analysis.result_data,
+            "risk": assess_external_behavior(analysis.status, analysis.result_data),
+        }
 
     # SYNTHETIC DYNAMIC INVESTIGATION REPORT
     elif analysis.analysis_type == "dynamic":

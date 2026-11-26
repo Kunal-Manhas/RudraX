@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import ipaddress
+import json
 import re
 
 from urllib.parse import quote, urlparse
@@ -14,7 +15,7 @@ from backend.app.services.providers import ProviderError
 
 
 VT_BASE_URL = "https://www.virustotal.com/api/v3"
-REQUEST_TIMEOUT = 20
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
 class VirusTotalError(ProviderError):
@@ -50,7 +51,8 @@ def _request_report(endpoint: str, value: str) -> dict:
         response = requests.get(
             f"{VT_BASE_URL}/{endpoint}",
             headers=headers,
-            timeout=(5, REQUEST_TIMEOUT),
+            timeout=(min(5, settings.virustotal_timeout_seconds), settings.virustotal_timeout_seconds),
+            stream=True,
             allow_redirects=False,
         )
 
@@ -100,8 +102,16 @@ def _request_report(endpoint: str, value: str) -> dict:
         )
 
     try:
-        report = response.json()
+        with response:
+            content = bytearray()
+            for chunk in response.iter_content(32 * 1024):
+                if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
+                    raise VirusTotalError("VirusTotal response exceeded its size cap.", code="response_limit")
+                content.extend(chunk)
+        report = json.loads(content)
 
+    except requests.RequestException as exc:
+        raise VirusTotalError("VirusTotal report transfer failed.", code="unavailable") from exc
     except ValueError as exc:
         raise VirusTotalError(
             "VirusTotal returned invalid JSON."
@@ -362,22 +372,27 @@ def normalize_report(report: dict) -> dict:
             ),
         }
 
-    data = report.get("data", {})
-    attributes = data.get("attributes", {})
+    data = report.get("data")
+    attributes = data.get("attributes") if isinstance(data, dict) else None
+    if not isinstance(attributes, dict):
+        raise VirusTotalError("VirusTotal file report is unavailable.", code="invalid_response")
 
-    stats = attributes.get("last_analysis_stats") or {}
+    raw_stats = attributes.get("last_analysis_stats")
+    stats = raw_stats if isinstance(raw_stats, dict) else {}
     engine_results = (
         attributes.get("last_analysis_results") or {}
     )
 
+    if not isinstance(engine_results, dict):
+        engine_results = {}
     detections = []
 
-    for engine, result in engine_results.items():
+    for engine, result in list(engine_results.items())[:128]:
 
-        if result.get("category") in {
+        if isinstance(result, dict) and result.get("category") in (
             "malicious",
             "suspicious",
-        }:
+        ):
             detections.append({
                 "engine": engine,
                 "category": result.get("category"),
@@ -396,15 +411,12 @@ def normalize_report(report: dict) -> dict:
         "times_submitted": attributes.get("times_submitted"),
         "last_analysis_date": attributes.get("last_analysis_date"),
         "last_analysis_stats": {
-            "malicious": stats.get("malicious", 0),
-            "suspicious": stats.get("suspicious", 0),
-            "undetected": stats.get("undetected", 0),
-            "harmless": stats.get("harmless", 0),
-            "timeout": stats.get("timeout", 0),
-            "failure": stats.get("failure", 0),
-            "type-unsupported": stats.get("type-unsupported", 0),
+            key: stats[key] for key in (
+                "malicious", "suspicious", "undetected", "harmless", "timeout", "failure", "type-unsupported"
+            ) if type(stats.get(key)) is int and stats[key] >= 0
         },
         "tags": attributes.get("tags") or [],
+        "threat_classification": attributes.get("popular_threat_classification"),
         "detections": detections,
         "permalink": (
             f"https://www.virustotal.com/gui/file/{sha256}"
@@ -471,7 +483,7 @@ def normalize_ioc_report(
 
     if isinstance(engine_results, dict):
 
-        for engine, result in engine_results.items():
+        for engine, result in list(engine_results.items())[:128]:
 
             if not isinstance(result, dict):
                 continue
@@ -532,6 +544,7 @@ def normalize_ioc_report(
         "last_analysis_stats": normalized_stats,
         "detections": detections[:50],
         "tags": attributes.get("tags") or [],
+        "threat_classification": attributes.get("popular_threat_classification"),
         "country": attributes.get("country"),
         "as_owner": attributes.get("as_owner"),
         "network": attributes.get("network"),

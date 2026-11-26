@@ -14,9 +14,15 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Verified** — Cloud startup and durable job behavior on disposable PostgreSQL 16.15 with TLS, migration upgrade and rollback, and local and frontend regressions.
 - **Pending** — Authorized hosted smoke testing, provider selection, and measurements under hosting quotas. See the [cloud deployment guide](docs/deployment/production.md).
 
+## Phase 2 — Analysis engine and external sandbox adapter
+
+- **Completed** — Passive PE metadata, cached VirusTotal hash reputation, consent-gated Triage adapter, durable task tracking, normalized evidence, and optional stage UI.
+- **Verified** — Regression tests and mocked submission and report recovery with disposable PostgreSQL over TLS. No live external transmission occurred.
+- **Pending** — Confirm account-specific provider access and quotas and approve a harmless fixture before any live sandbox validation.
+
 ## Pending architecture evaluation
 
-- Evaluate an external dynamic analysis provider within the Phase 3 consent and isolation requirements.
+- Validate approved harmless fixtures with Triage after confirming account access and provider policy.
 - Evaluate GPT API-based report generation against the evidence and provenance requirements in Phase 4.
 - Identify opportunities to simplify and optimize the architecture while preserving the verified baseline.
 

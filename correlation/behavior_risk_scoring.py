@@ -54,6 +54,18 @@ def unassessed_behavior_risk(*, synthetic: bool = False) -> dict[str, Any]:
     }
 
 
+def assess_external_behavior(status: str, report: Any) -> dict[str, Any]:
+    if (
+        status == "completed" and isinstance(report, dict)
+        and report.get("execution_mode") == "external"
+        and report.get("evidence_verified") is True
+        and report.get("coverage") == "task_report"
+        and report.get("correlations")
+    ):
+        return calculate_behavior_risk(report)
+    return unassessed_behavior_risk()
+
+
 def calculate_behavior_risk(
     behavior_report: dict[str, Any],
 ) -> dict[str, Any]:
@@ -64,7 +76,6 @@ def calculate_behavior_risk(
     by itself, determine that a sample is malicious.
     """
 
-    score = 0
     findings: list[dict[str, Any]] = []
 
     correlations = _safe_list(
@@ -93,7 +104,7 @@ def calculate_behavior_risk(
         if points <= 0:
             continue
 
-        score += points
+
 
         evidence = _safe_list(
             correlation.get("evidence")
@@ -114,7 +125,13 @@ def calculate_behavior_risk(
             }
         )
 
-    score = min(score, 100)
+    strongest = {}
+    for finding in findings:
+        name = finding["indicator"]
+        if name not in strongest or strongest[name]["points"] < finding["points"]:
+            strongest[name] = finding
+    findings = list(strongest.values())
+    score = min(sum(item["points"] for item in findings), 100)
 
     if score >= 70:
         severity = "high"

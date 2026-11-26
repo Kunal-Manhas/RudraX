@@ -29,6 +29,8 @@ class AIReportProvider(Protocol):
 
 
 def provider_availability() -> dict:
+    from backend.app.services.triage import triage_available
+
     local = settings.profile == "local"
     return {
         "static": {"provider": "python", "status": "available"},
@@ -46,7 +48,7 @@ def provider_availability() -> dict:
         },
         "dynamic": {
             "provider": "synthetic" if local else settings.dynamic_provider,
-            "status": "available" if local else "unavailable",
+            "status": "available" if local or triage_available() else "unavailable",
             "evidence": "synthetic" if local else None,
         },
         "ai": {"provider": settings.ai_provider, "status": "unavailable"},

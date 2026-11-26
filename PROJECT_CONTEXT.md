@@ -16,6 +16,14 @@ Revision f2b74ec98501 adds the cloud job table and a normalized result column. E
 
 The lightweight profile, migration and rollback were tested on a disposable TLS-enabled PostgreSQL 16.15 instance. The hosting configurations are prepared, and hosted uptime, throughput, and quota consumption remain unmeasured. See the [hosting guide](docs/deployment/production.md).
 
+## Phase 2 analysis engine
+
+Phase 2 adds passive PE export and certificate-table metadata, malformed PE handling, read-only cached SHA-256 reputation, and optional Triage analysis for approved harmless fixtures. The existing local and cloud static paths and static scoring weights remain. The cloud demo accepts plain text or operator-approved PE digests and keeps real local execution disabled.
+
+The external job commits consent and its submission marker before the request. Once Triage returns a sample ID, the worker resumes polling that durable ID. A connection failure during the submission can leave an uncertain outcome. That job is terminal and is never submitted again automatically. Provider reports are reduced to bounded fields, with task and hash checks before observations can contribute to behavior risk or cross-sample matching. Partial, failed, unavailable, and synthetic evidence have no numeric risk score. Repeated behavioral indicators contribute once.
+
+Alembic revision 4c891de3a276 adds sandbox consent, submission metadata, and cached hash reputation. Local disposable PostgreSQL 16.15 over TLS verified the upgrade and rollback and the mocked provider workflow. No live submission or provider credentials were used. See the [external sandbox guide](docs/deployment/external-sandbox.md).
+
 ## Stack and runtime boundaries
 
 | Layer | Source-confirmed architecture |
@@ -51,4 +59,4 @@ All entries below are source-inspected. A current successful end-to-end run rema
 
 Development compose under `infrastructure/docker/` defines PostgreSQL 16 and Redis 7. Root compose, app Dockerfiles, and the development launch script are empty placeholders. Cloud demo access and job recovery are implemented. Multi-user authentication, production deployment, and deployment isolation remain open. Some parallel trees under `workers/`, `analyzers/`, `threat_intel/`, and `ai/` are scaffolding or appear outside the active entry points. CAPE/KVM, YARA, and AI directories do not establish operational integrations.
 
-The working design uses a separate Redis-backed worker, filesystem evidence with relational metadata, explicit read-only reputation lookups, and a synthetic-only Docker path while real execution is disabled. Exact IOC matching is the first cross-sample implementation. Backend test dependencies and isolated test settings are documented in [development setup](docs/deployment/development.md). The frontend has a Node test command. Live external dynamic analysis and Gemini and OpenAI reporting remain pending. Further architecture simplification depends on hosted measurements. See [ROADMAP.md](ROADMAP.md) for the baseline and sequencing.
+The working design uses a separate Redis-backed worker, filesystem evidence with relational metadata, explicit read-only reputation lookups, and a synthetic-only Docker path while real execution is disabled. Exact IOC matching is the first cross-sample implementation. Backend test dependencies and isolated test settings are documented in [development setup](docs/deployment/development.md). The frontend has a Node test command. Live external dynamic analysis verification and Gemini and OpenAI reporting remain pending. Further architecture simplification depends on hosted measurements. See [ROADMAP.md](ROADMAP.md) for the baseline and sequencing.

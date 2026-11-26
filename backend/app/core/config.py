@@ -25,7 +25,12 @@ class Settings(BaseSettings):
     cloud_queue_limit: int = Field(default=8, ge=1, le=16)
     cloud_result_limit: int = Field(default=100, ge=1, le=200)
     threat_intel_provider: Literal["virustotal", "disabled"] = "virustotal"
-    dynamic_provider: Literal["external", "disabled"] = "disabled"
+    dynamic_provider: Literal["triage", "external", "disabled"] = "disabled"
+    triage_public_submissions: bool = False
+    triage_api_key: SecretStr = SecretStr("")
+    triage_approved_sha256: list[str] = Field(default_factory=list, max_length=16)
+    triage_timeout_seconds: int = Field(default=12, ge=4, le=20)
+    virustotal_timeout_seconds: int = Field(default=20, ge=2, le=30)
 
     virustotal_api_key: str = ""
 
@@ -50,6 +55,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_profile(self):
+        if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in self.triage_approved_sha256):
+            raise ValueError("Triage fixture allowlist must contain lowercase SHA-256 digests.")
         if self.profile == "local":
             if not self.redis_url:
                 raise ValueError("Local profile requires REDIS_URL.")

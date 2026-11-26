@@ -6,6 +6,8 @@ import math
 import re
 from pathlib import Path
 
+from pefile import PEFormatError
+
 from backend.app.services.ioc_extractor import extract_iocs
 from backend.app.services.pe_analyzer import analyze_pe
 
@@ -176,9 +178,15 @@ def analyze_file(
     iocs = extract_iocs(strings)
 
     pe_result = None
-
+    pe_status = "not_applicable"
     if is_pe_file(sample_path):
-        pe_result = analyze_pe(str(sample_path))
+        try:
+            pe_result = analyze_pe(str(sample_path))
+            pe_status = "parsed"
+        except (PEFormatError, ValueError, IndexError):
+            pe_status = "malformed"
+    elif file_type == "PE":
+        pe_status = "malformed"
 
     return {
         "filename": original_filename,
@@ -194,6 +202,7 @@ def analyze_file(
         },
         "iocs": iocs,
         "pe": pe_result,
+        "pe_status": pe_status,
     }
 
 

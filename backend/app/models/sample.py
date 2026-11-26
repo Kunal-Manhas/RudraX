@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy import DateTime, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.db.session import Base
@@ -59,6 +59,9 @@ class Sample(Base):
         Text,
         nullable=False,
     )
+
+    hash_reputation: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), deferred=True)
+    hash_reputation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

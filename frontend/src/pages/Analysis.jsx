@@ -13,6 +13,7 @@ import {
   enrichAnalysisIOC,
 } from "../services/api";
 import FileUpload from "../components/FileUpload/FileUpload";
+import AnalysisProviders, { ExternalEvidence } from "../components/AnalysisProviders";
 import AnalysisComparison from "../components/AnalysisComparison/AnalysisComparison";
 import CrossSampleCorrelation from "../components/CrossSampleCorrelation/CrossSampleCorrelation";
 
@@ -905,6 +906,15 @@ export default function Analysis() {
   function renderInvestigationReport() {
     if (!report) {
       return null;
+    }
+
+    if (report.report_type === "external_dynamic") {
+      return (
+        <section className="results">
+          <h2>External sandbox report</h2>
+          <ExternalEvidence evidence={report.evidence} risk={report.risk} />
+        </section>
+      );
     }
 
     const sampleData =
@@ -2717,6 +2727,15 @@ export default function Analysis() {
       return null;
     }
 
+    if (behavior.execution_mode === "external") {
+      return (
+        <section className="results">
+          <h2>External sandbox results</h2>
+          <ExternalEvidence evidence={behavior} risk={behaviorRisk} />
+        </section>
+      );
+    }
+
     const execution = Array.isArray(behavior.execution)
       ? behavior.execution
       : [];
@@ -3512,6 +3531,10 @@ export default function Analysis() {
       )}
 
       {renderInvestigationReport()}
+
+      {resultType === "static" && result && analysisId && (
+        <AnalysisProviders key={analysisId} analysisId={analysisId} />
+      )}
 
       {resultType === "static" &&
         renderRiskAssessment()}

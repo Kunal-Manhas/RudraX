@@ -13,7 +13,7 @@ An extensible cybersecurity platform designed to automate the analysis of suspic
 | Local | FastAPI and a separate Redis worker. Python static analysis, optional headless Ghidra, and the synthetic Docker workflow. | PostgreSQL metadata and local sample and evidence files. |
 | Cloud demo | React and Tailwind on Vercel, FastAPI on a single Render web service, and PostgreSQL on Neon. One passive Python job runs at a time. | PostgreSQL job state and normalized results. Job payloads are cleared after terminal processing. |
 
-Both profiles preserve static scoring, same-sample comparisons, cross-sample IOC correlation, and explicit read-only VirusTotal enrichment when enabled. Real malware execution remains disabled. External dynamic analysis and Gemini and OpenAI reporting are pending.
+Both profiles preserve static scoring, same-sample comparisons, cross-sample IOC correlation, and explicit read-only VirusTotal enrichment when enabled. Real malware execution remains disabled. Public Triage integration is available behind consent and fixture approval gates and has been verified with mocks. Live Triage verification and Gemini and OpenAI reporting are pending.
 
 Use the [local verification guide](docs/deployment/development.md) or the [cloud deployment template and hosting limits](docs/deployment/production.md).
 

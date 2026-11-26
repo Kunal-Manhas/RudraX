@@ -14,6 +14,7 @@ from backend.app.services.cloud_jobs import run_cloud_worker
 from backend.app.services.providers import provider_availability
 
 from backend.app.api.routes.analyses import router as analyses_router
+from backend.app.api.routes.analysis_providers import router as providers_router
 from backend.app.api.routes.iocs import router as iocs_router
 from backend.app.api.routes.samples import router as samples_router
 from backend.app.api.routes.comparisons import router as comparisons_router
@@ -65,7 +66,8 @@ def readiness():
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
             if settings.profile == "cloud":
-                connection.execute(text("SELECT analysis_id FROM cloud_jobs LIMIT 0"))
+                connection.execute(text("SELECT consent_at, submission_started FROM cloud_jobs LIMIT 0"))
+                connection.execute(text("SELECT hash_reputation_at FROM samples LIMIT 0"))
                 connection.execute(text("SELECT result_data FROM analyses LIMIT 0"))
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Database or required schema unavailable.") from exc
@@ -78,6 +80,7 @@ def capabilities():
 
 
 # Register API routes.
+app.include_router(providers_router, prefix="/api/v1")
 app.include_router(
     samples_router,
     prefix="/api/v1",
