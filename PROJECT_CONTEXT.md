@@ -24,6 +24,14 @@ The external job commits consent and its submission marker before the request. O
 
 Alembic revision 4c891de3a276 adds sandbox consent, submission metadata, and cached hash reputation. Local disposable PostgreSQL 16.15 over TLS verified the upgrade and rollback and the mocked provider workflow. No live submission or provider credentials were used. See the [external sandbox guide](docs/deployment/external-sandbox.md).
 
+## Phase 3 investigation reporting
+
+The investigation report API builds versioned reports from completed static analyses and bounded, normalized optional-stage evidence. File names, paths, raw strings, credentials, and raw provider payloads stay out of the report snapshot. The model sees a narrower projection of typed facts and permitted actions. Gemini and OpenAI can prioritize known evidence and recommend reviewed defensive actions. Application templates render the prose and preserve existing deterministic risk and provenance.
+
+Each report is scoped to an analysis and a browser-held access key. PostgreSQL persists consent-gated jobs, evidence snapshots, reports, revision fingerprints, quota reservations, and provider usage. Versioned JSON and printable HTML exports remain available using the deterministic report if the provider is disabled or fails.
+
+Alembic revision 7a5d12bb9e30 was tested on disposable TLS-enabled PostgreSQL 16.15. Both provider envelopes were tested with mocks, and durable mocked generation, access isolation, reuse, and quota fallback were exercised against PostgreSQL. Live AI and Triage validation remain pending. See the [reporting guide](docs/deployment/reporting.md).
+
 ## Stack and runtime boundaries
 
 | Layer | Source-confirmed architecture |
@@ -59,4 +67,4 @@ All entries below are source-inspected. A current successful end-to-end run rema
 
 Development compose under `infrastructure/docker/` defines PostgreSQL 16 and Redis 7. Root compose, app Dockerfiles, and the development launch script are empty placeholders. Cloud demo access and job recovery are implemented. Multi-user authentication, production deployment, and deployment isolation remain open. Some parallel trees under `workers/`, `analyzers/`, `threat_intel/`, and `ai/` are scaffolding or appear outside the active entry points. CAPE/KVM, YARA, and AI directories do not establish operational integrations.
 
-The working design uses a separate Redis-backed worker, filesystem evidence with relational metadata, explicit read-only reputation lookups, and a synthetic-only Docker path while real execution is disabled. Exact IOC matching is the first cross-sample implementation. Backend test dependencies and isolated test settings are documented in [development setup](docs/deployment/development.md). The frontend has a Node test command. Live external dynamic analysis verification and Gemini and OpenAI reporting remain pending. Further architecture simplification depends on hosted measurements. See [ROADMAP.md](ROADMAP.md) for the baseline and sequencing.
+The working design uses a separate Redis-backed worker, filesystem evidence with relational metadata, explicit read-only reputation lookups, and a synthetic-only Docker path while real execution is disabled. Exact IOC matching is the first cross-sample implementation. Backend test dependencies and isolated test settings are documented in [development setup](docs/deployment/development.md). The frontend has a Node test command. Live external sandbox and AI provider verification remain pending. Further architecture simplification depends on hosted measurements. See [ROADMAP.md](ROADMAP.md) for the baseline and sequencing.

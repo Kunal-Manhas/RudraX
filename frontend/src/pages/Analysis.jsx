@@ -14,6 +14,7 @@ import {
 } from "../services/api";
 import FileUpload from "../components/FileUpload/FileUpload";
 import AnalysisProviders, { ExternalEvidence } from "../components/AnalysisProviders";
+import InvestigationReports from "../components/InvestigationReports";
 import AnalysisComparison from "../components/AnalysisComparison/AnalysisComparison";
 import CrossSampleCorrelation from "../components/CrossSampleCorrelation/CrossSampleCorrelation";
 
@@ -3531,6 +3532,10 @@ export default function Analysis() {
       )}
 
       {renderInvestigationReport()}
+
+      {resultType === "static" && result && analysisId && (
+        <InvestigationReports key={analysisId} analysisId={analysisId} />
+      )}
 
       {resultType === "static" && result && analysisId && (
         <AnalysisProviders key={analysisId} analysisId={analysisId} />

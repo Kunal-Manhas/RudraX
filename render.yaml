@@ -17,6 +17,8 @@ services:
         value: production
       - key: THREAT_INTEL_PROVIDER
         value: disabled
+      - key: AI_REPORTING_ENABLED
+        value: 'false'
       - key: AI_PROVIDER
         value: disabled
       - key: DATABASE_URL

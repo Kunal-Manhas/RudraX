@@ -253,11 +253,22 @@ def process_external(analysis_id: str, token: str, payload: bytes | None, metada
             job.available_at = _now() + timedelta(seconds=POLL_DELAY)
 
 
+def process_pending_work() -> float | None:
+    from backend.app.services.report_jobs import process_next_report
+
+    report_delay = process_next_report()
+    if report_delay == 0 or settings.profile != "cloud":
+        return report_delay
+    job_delay = process_next()
+    delays = [delay for delay in (report_delay, job_delay) if delay is not None]
+    return min(delays) if delays else None
+
+
 async def run_cloud_worker(wake: asyncio.Event, stop: asyncio.Event) -> None:
     while not stop.is_set():
         wake.clear()
         try:
-            delay = await asyncio.to_thread(process_next)
+            delay = await asyncio.to_thread(process_pending_work)
         except Exception:
             # Do not print connection strings, input, provider responses or SQL parameters.
             logger.warning("Cloud job storage temporarily unavailable.")

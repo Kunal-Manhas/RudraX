@@ -38,7 +38,18 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = ""
 
-    gemini_api_key: str = ""
+    gemini_api_key: SecretStr = SecretStr("")
+    openai_api_key: SecretStr = SecretStr("")
+    ai_reporting_enabled: bool = False
+    ai_model: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_.-]*$")
+    ai_allow_paid: bool = False
+    ai_gemini_free_confirmed: bool = False
+    ai_timeout_seconds: int = Field(default=15, ge=4, le=30)
+    ai_max_input_bytes: int = Field(default=8192, ge=2048, le=32768)
+    ai_max_output_tokens: int = Field(default=512, ge=128, le=2048)
+    ai_retry_limit: int = Field(default=0, ge=0, le=2)
+    ai_daily_request_limit: int = Field(default=5, ge=0, le=100)
+    ai_report_capacity: int = Field(default=200, ge=1, le=1000)
 
     cape_api_url: str = ""
     cape_api_token: str = ""

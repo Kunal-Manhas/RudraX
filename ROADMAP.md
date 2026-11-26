@@ -23,7 +23,7 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 ## Pending architecture evaluation
 
 - Validate approved harmless fixtures with Triage after confirming account access and provider policy.
-- Evaluate GPT API-based report generation against the evidence and provenance requirements in Phase 4.
+- Confirm provider eligibility, pricing, and retention before a separately authorized AI smoke test.
 - Identify opportunities to simplify and optimize the architecture while preserving the verified baseline.
 
 ## Phase 2A — Correlation foundation improvements
@@ -42,21 +42,15 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Blocked** — Depends on Phase 2A normalization, provenance, and query behavior. Claims based on observed network telemetry require independently validated evidence.
 - **Acceptance** — Fixture-based positive and negative cases demonstrate repeatable links, explainable strength, and suppression of common low-value artifacts. Graph edges expose their supporting evidence.
 
-## Phase 3 — External sandbox integration
+## Phase 3 — AI-assisted investigation reporting
 
-- **Completed** — The current API and worker gate real execution and label synthetic reports.
-- **Partial** — The synthetic lifecycle and report structure provide an evidence boundary. External integration is unverified.
-- **Pending** — Evaluate suitable sandbox services, design explicit consent-based submission, implement secure report retrieval and evidence normalization, and establish isolation requirements and validation. Preserve synthetic and observed evidence labels throughout.
-- **Blocked** — External submission or real execution requires separately approved safeguards and a validated isolated environment. Keep real malware execution disabled until then.
-- **Acceptance** — An approved service and isolation design meet the validation criteria. Consent is recorded before submission, report retrieval is secure, source and evidence mode are traceable, and regression tests preserve the execution gate and evidence labels.
+- **Completed** — Optional Gemini and OpenAI transports, consent and report access checks, bounded evidence snapshots, validated interpretation, durable quota accounting, and JSON and printable HTML exports.
+- **Verified** — Mock provider responses, schema validation, local and cloud regressions, and report job and quota checks against disposable PostgreSQL.
+- **Pending** — Confirm provider eligibility and cost, then obtain explicit authorization before any live AI call. Live Triage validation remains separately pending.
 
-## Phase 4 — AI-assisted investigation
+## Phase 4 — Investigation interface refinement
 
-- **Completed** — Static findings and reports provide structured inputs.
-- **Partial** — AI scaffolding exists. Evidence-grounded report generation is pending.
-- **Pending** — Generate evidence-grounded reports and explainable summaries with uncertainty and provenance. Protect against prompt injection through untrusted sample strings and analysis artifacts.
-- **Blocked** — Depends on stable evidence contracts from Phases 1–2. Use observed sandbox evidence only after Phase 3 validation.
-- **Acceptance** — Generated claims trace to evidence, uncertainties are visible, and adversarial fixtures show that untrusted artifacts cannot redirect the agent or trigger actions.
+- **Pending** — Refine the investigation interface, report navigation, export presentation, and review workflow using the Phase 3 report contract.
 
 ## Phase 5 — Investigation management
 

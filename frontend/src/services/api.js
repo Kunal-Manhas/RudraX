@@ -42,6 +42,25 @@ export async function getProviderStage(analysisId, stage, options) {
   return data;
 }
 
+export async function investigationReportRequest(analysisId, access, suffix, options = {}) {
+  const response = await apiFetch(
+    `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/investigation-reports${suffix}`,
+    {
+      method: options.method || "GET",
+      headers: {
+        "X-Report-Access": access,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    },
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : `Report request failed (${response.status}).`);
+  }
+  return data;
+}
+
 export async function getGhidraEvidence(analysisId) {
   const response = await apiFetch(
     `${API_BASE}/analyses/${encodeURIComponent(analysisId)}/evidence`
