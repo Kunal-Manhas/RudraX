@@ -17,7 +17,11 @@ Both profiles preserve static scoring, same-sample comparisons, cross-sample IOC
 
 Use the [local verification guide](docs/deployment/development.md) or the [cloud deployment template and hosting limits](docs/deployment/production.md).
 
-See the [investigation reporting guide](docs/deployment/reporting.md) for setup, privacy safeguards, and exports.
+The investigation workspace shows actual job status, static risk distribution, provider availability, recent runs, and persisted IOCs. In **New analysis**, select `workstation-notes.txt` and upload it, then start static analysis. In **Dynamic evidence**, load the prepared synthetic telemetry and confirm its behavior risk is N/A. Upload `gateway-notes.txt` for cross-sample correlation. In **Reports**, generate the deterministic report and export JSON, printable HTML, or PDF through the browser.
+
+The hosted demo requires a shared demo token and a separate browser-held workspace key. It accepts built-in fixtures and exact operator-approved digests. Raw job payloads are cleared on terminal processing. Keep confidential files in an authorized local workspace.
+
+See the [investigation reporting guide](docs/deployment/reporting.md) and the [Phase 5 deployment checklist](docs/deployment/phase5-checklist.md).
 
 ## Project Overview
 

@@ -1,10 +1,12 @@
 ﻿import os
 
+from fastapi import Request
+
 import pytest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 # Apply test settings before importing the app or constructing its engine.
@@ -97,8 +99,11 @@ def test_db():
 
 @pytest.fixture
 def client(test_db):
-    def override_get_db():
-        yield test_db
+    def override_get_db(request: Request):
+        digest = request.scope.get("workspace_digest")
+        with Session(bind=test_db.bind, info={"workspace_digest": digest}) as db:
+            yield db
+        test_db.expire_all()
 
     app.dependency_overrides[get_db] = override_get_db
 

@@ -23,13 +23,15 @@ export default function CloudAccess({ children }) {
   if (!cloudMode || unlocked) return children;
 
   return (
-    <main className="mx-auto max-w-md p-6">
+    <main className="workspace-access">
+      <p className="workspace-access-label">Closed demonstration</p>
       <h1>Malware Analysis Platform</h1>
-      <form className="grid gap-4" onSubmit={unlock}>
+      <p>Enter your demo access token to open a browser-scoped investigation workspace.</p>
+      <form onSubmit={unlock}>
         <label htmlFor="demo-access">Demo access token</label>
         <input id="demo-access" name="access" type="password" autoComplete="off" required />
         <button type="submit">Open analysis workspace</button>
-        <p role="status">{status}</p>
+        {status && <p role="status">{status}</p>}
       </form>
     </main>
   );

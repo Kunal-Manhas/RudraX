@@ -4,11 +4,22 @@ let accessToken = "";
 
 export const cloudMode = Boolean(origin);
 
+let workspaceKey;
+
+export function getWorkspaceKey() {
+  if (workspaceKey) return workspaceKey;
+  const stored = sessionStorage.getItem("malware-workspace-key");
+  workspaceKey = /^[a-f0-9]{64}$/.test(stored || "") ? stored : [...crypto.getRandomValues(new Uint8Array(32))]
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  sessionStorage.setItem("malware-workspace-key", workspaceKey);
+  return workspaceKey;
+}
+
 export function setCloudAccessToken(token) {
   accessToken = token;
 }
 
-export function makeApiFetch(apiOrigin, getToken) {
+export function makeApiFetch(apiOrigin, getToken, getWorkspace = () => null) {
   const backend = apiOrigin ? new URL(apiOrigin) : null;
   if (backend && (backend.protocol !== "https:" || backend.username ||
       backend.password || backend.pathname !== "/" || backend.search || backend.hash)) {
@@ -17,7 +28,11 @@ export function makeApiFetch(apiOrigin, getToken) {
   return (path, options = {}) => {
     if (!path.startsWith(API_BASE + "/")) throw new Error("Invalid API path.");
     const headers = new Headers(options.headers);
-    if (backend && getToken()) headers.set("Authorization", "Bearer " + getToken());
+    if (backend && getToken()) {
+      headers.set("Authorization", "Bearer " + getToken());
+      const workspace = getWorkspace();
+      if (workspace) headers.set("X-Workspace-Access", workspace);
+    }
     return fetch((backend?.origin || "") + path, {
       ...options,
       headers,
@@ -27,7 +42,14 @@ export function makeApiFetch(apiOrigin, getToken) {
   };
 }
 
-export const apiFetch = makeApiFetch(origin, () => accessToken);
+export const apiFetch = makeApiFetch(origin, () => accessToken, getWorkspaceKey);
+
+export async function workspaceRequest(path, options) {
+  const response = await apiFetch(API_BASE + path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Workspace request failed.");
+  return data;
+}
 
 export async function getProviderStage(analysisId, stage, options) {
   if (!["reputation", "external"].includes(stage)) throw new Error("Unknown analysis stage.");
@@ -182,19 +204,14 @@ export function formatBehaviorRisk(risk) {
 }
 
 export async function getAnalysisStatus(analysisId) {
-  const response = await apiFetch(
-    `${API_BASE}/analyses/${encodeURIComponent(analysisId)}`
-  );
-
+  const response = await apiFetch(API_BASE + "/analyses/" + encodeURIComponent(analysisId));
   const data = await response.json().catch(() => ({}));
-
   if (!response.ok) {
-    throw new Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : data.detail?.message ||
-            `Request failed (${response.status})`
+    const error = new Error(
+      typeof data.detail === "string" ? data.detail : "Status request failed (" + response.status + ")."
     );
+    error.status = response.status;
+    throw error;
   }
 
   return data;

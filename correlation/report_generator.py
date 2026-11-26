@@ -383,13 +383,8 @@ def build_dynamic_analysis_report(
         },
 
         "conclusion": (
-            "This report contains synthetic sandbox test activity. "
-            "The uploaded sample was transferred into the sandbox "
-            "but was not executed. The recorded process, filesystem, "
-            "network, and correlation events describe controlled "
-            "test activity used to validate the monitoring pipeline. "
-            "They are not observed malware behavior and must not be "
-            "interpreted as evidence that the uploaded sample "
-            "performed these actions."
+            "This report contains prepared synthetic demonstration events. No sample was transferred or executed."
+            if dynamic_result.get("sample_transferred") is False else
+            "This report contains controlled synthetic sandbox activity. The sample was transferred without execution."
         ),
     }

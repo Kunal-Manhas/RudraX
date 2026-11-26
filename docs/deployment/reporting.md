@@ -2,13 +2,13 @@
 
 ## Workflow and schema
 
-Open a completed static analysis and choose **Generate evidence report**. The structured report includes the executive summary, sample metadata and hashes, static evidence, verified dynamic observations, VirusTotal reputation, IOC totals, ATT&CK mappings, authoritative risk assessments, defensive recommendations, and limitations. It uses schema version 1.0 and can be downloaded as JSON or printable HTML. Open the HTML in a browser to print to PDF.
+Open a completed static analysis, select **Reports**, and choose **Generate evidence report**. The structured report includes the executive summary, sample metadata and hashes, static evidence, verified dynamic observations, VirusTotal reputation, IOC totals, ATT&CK mappings, authoritative risk assessments, defensive recommendations, and limitations. It uses schema version 1.0 and can be downloaded as JSON or printable HTML. Open the HTML in a browser to print to PDF.
 
 The backend removes filenames, paths, raw strings, credentials, file bytes, and provider payloads from the snapshot. IOC totals remain available, and only fixed demonstration domains and documentation IP ranges can appear as indicator examples. Provider payloads are narrower still. They contain typed fact IDs, categories, counts and permitted actions. Hashes, indicator values, text fields, and file data stay on the backend. Synthetic or incomplete dynamic evidence carries an explicit coverage status. Its behavior assessment is N/A.
 
 AI output contains only selected evidence IDs and permitted defensive actions. The application verifies IDs, action-to-evidence relationships, required fields, and size limits before rendering reviewed text. The service owns every factual statement and every risk score. A rejected response, missing key, quota failure, or interrupted call preserves the deterministic report and exposes a sanitized error code.
 
-Reports are scoped to an analysis and a high-entropy browser report key. The database stores a digest of that key. Cloud demo access remains independently enforced. The browser key lives in session storage, so it survives a refresh in that session. The existing shared workspace access model still applies to source analyses.
+Reports are scoped to an analysis and a high-entropy browser report key. The database stores a digest of that key. Cloud demo access remains independently enforced. The browser key lives in session storage, so it survives a refresh in that session. Hosted source analyses also require a separate workspace key, and another workspace cannot fetch the report even if it knows the report key. For prepared synthetic telemetry, select **Generate technical evidence report** on its completed dynamic job. Both the report and the live panel preserve N/A behavior risk.
 
 ## Provider configuration
 
@@ -27,4 +27,4 @@ Defaults include a 15-second provider budget, an 8 KiB serialized input limit, 5
 
 The report key, analysis, evidence fingerprint, generation settings, and optional explicit regeneration ID control reuse. Refresh retrieves persistent status. Updated evidence creates a new snapshot when generation is requested. Daily limits and retention are application controls. Provider quota eligibility, usage charges, and the INR 0 target require separate verification.
 
-Apply Alembic revision `7a5d12bb9e30` before serving this profile. The migration is additive and its rollback removes report and quota tables. Disposable PostgreSQL 16.15 over TLS verified the schema and the mocked persistent workflow. Automated tests use harmless fixtures and provider mocks. Live Gemini, OpenAI, and Triage calls remain pending separate authorization and verified account configuration.
+Apply the current Alembic head `1e9d7b86c420` before serving this profile. The earlier reporting revision `7a5d12bb9e30` creates the report and AI quota tables. Disposable PostgreSQL 16.15 over TLS verified the schema and the mocked persistent workflow. Automated tests use harmless fixtures and provider mocks. Live Gemini, OpenAI, and Triage calls remain pending separate authorization and verified account configuration.

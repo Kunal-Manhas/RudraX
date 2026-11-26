@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.models.analysis import Analysis
@@ -71,11 +71,11 @@ def reserve_indicator(kind: str, value: str) -> str | None:
 
 def match_count(db: Session, source_id: str, sample_id: str) -> int:
     src = select(IOC.ioc_type, IOC.normalized_value).where(IOC.analysis_id == source_id).subquery()
-    other = aliased(IOC)
+    other = select(IOC.analysis_id, IOC.ioc_type, IOC.normalized_value).subquery()
     count = db.scalar(
         select(func.count(func.distinct(Analysis.sample_id)))
-        .select_from(Analysis).join(other, other.analysis_id == Analysis.id)
-        .join(src, and_(src.c.ioc_type == other.ioc_type, src.c.normalized_value == other.normalized_value))
+        .select_from(Analysis).join(other, other.c.analysis_id == Analysis.id)
+        .join(src, and_(src.c.ioc_type == other.c.ioc_type, src.c.normalized_value == other.c.normalized_value))
         .where(Analysis.sample_id != sample_id, Analysis.status == "completed",
                or_(Analysis.analysis_type == "static",
                    and_(Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external")))

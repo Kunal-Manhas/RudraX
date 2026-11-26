@@ -12,6 +12,7 @@ from backend.app.models.cloud import CloudJob
 from backend.app.models.sample import Sample
 from backend.app.services.cloud_jobs import CloudCapacityError, latest_cloud_analysis, queue_external
 from backend.app.services.providers import ProviderError
+from backend.app.services.provider_quota import reserve_provider
 from backend.app.services.triage import PUBLIC_CONSENT, fixture_approved, triage_available
 from backend.app.services.virustotal import get_file_report, normalize_report
 from correlation.behavior_risk_scoring import assess_external_behavior
@@ -50,7 +51,11 @@ def lookup_reputation(analysis_id: UUID, db: Session = Depends(get_db)):
     if cached := cached_reputation(sample):
         return cached
     digest = sample.sha256
-    db.rollback()
+    if settings.threat_intel_provider != "virustotal" or not settings.virustotal_api_key:
+        return {"status": "unavailable", "error_code": "unavailable"}
+    if not reserve_provider(db, "virustotal"):
+        return {"status": "failed", "error_code": "daily_or_minute_quota"}
+    db.commit()
     try:
         report = normalize_report(get_file_report(digest))
     except ProviderError as exc:

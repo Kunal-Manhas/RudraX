@@ -1,4 +1,5 @@
 from datetime import timedelta
+from hashlib import sha256
 import json
 from types import SimpleNamespace
 
@@ -20,7 +21,7 @@ SOURCE = "22222222-2222-4222-8222-222222222222"
 PATH = f"/api/v1/analyses/{SOURCE}/investigation-reports"
 ACCESS = {"X-Report-Access": "a" * 64}
 TOKEN = "mock-report-access" * 2
-CLOUD = {**ACCESS, "Authorization": f"Bearer {TOKEN}"}
+CLOUD = {**ACCESS, "Authorization": f"Bearer {TOKEN}", "X-Workspace-Access": "a" * 64}
 CONSENT = {"external": True, "consent": True}
 
 
@@ -43,6 +44,8 @@ def evidence(test_db):
 
 @pytest.fixture
 def reporting(client, evidence, test_db, monkeypatch):
+    test_db.get(Sample, evidence.sample_id).workspace_digest = sha256(b"a" * 64).hexdigest()
+    test_db.commit()
     for name, value in {
         "profile": "cloud", "cloud_access_token": SecretStr(TOKEN), "ai_reporting_enabled": True,
         "ai_provider": "gemini", "ai_model": "gemini-fixture", "gemini_api_key": SecretStr("fixture-key"),

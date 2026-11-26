@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   apiFetch,
+  workspaceRequest,
   cloudMode,
   getAnalysisStatus,
   getGhidraEvidence,
@@ -12,15 +13,30 @@ import {
   getAnalysisIOCs,
   enrichAnalysisIOC,
 } from "../services/api";
+import Dashboard from "./Dashboard";
 import FileUpload from "../components/FileUpload/FileUpload";
 import AnalysisProviders, { ExternalEvidence } from "../components/AnalysisProviders";
 import InvestigationReports from "../components/InvestigationReports";
 import AnalysisComparison from "../components/AnalysisComparison/AnalysisComparison";
 import CrossSampleCorrelation from "../components/CrossSampleCorrelation/CrossSampleCorrelation";
 
+function virusTotalLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      ["virustotal.com", "www.virustotal.com"].includes(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function Analysis() {
+  const [section, setSection] = useState("Overview");
+  const [lookupId, setLookupId] = useState("");
+  const [pollRevision, refreshPoll] = useState(0);
   const [sample, setSample] = useState(null);
   const [analysisId, setAnalysisId] = useState("");
+  const currentAnalysis = useRef("");
   const [result, setResult] = useState(null);
   const [resultType, setResultType] = useState("");
   const [error, setError] = useState("");
@@ -73,9 +89,59 @@ export default function Analysis() {
    * ======================================================
    */
 
+  function openAnalysis(id) {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
+      setError("Enter a valid analysis UUID.");
+      return;
+    }
+    setLookupId(id);
+    setError("");
+    if (id !== analysisId) {
+      setResult(null);
+      setRisk(null);
+      setDynamicResult(null);
+      setBehaviorRisk(null);
+      setReport(null);
+      setResultType("");
+      setAnalysisStatus("");
+      setAnalysisType("");
+      setAnalysisIOCs([]);
+      setIocError("");
+      setEnrichingIOCs({});
+      setIocCacheFlags({});
+      currentAnalysis.current = id;
+      setLoading(false);
+      setIocLoading(false);
+      setReportLoading(false);
+      setAnalysisId(id);
+    } else {
+      refreshPoll((revision) => revision + 1);
+    }
+    setSection("Overview");
+    document.getElementById("current-investigation")?.scrollIntoView({ block: "start" });
+  }
+
+  async function loadDemoBehavior() {
+    setStartingAnalysis(true);
+    try {
+      const next = await workspaceRequest("/analyses/" + encodeURIComponent(analysisId) + "/demo-behavior", { method: "POST" });
+      openAnalysis(next.id);
+      setSection("Dynamic evidence");
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setStartingAnalysis(false);
+    }
+  }
+
   function handleUploadSuccess(uploadedSample) {
     setSample(uploadedSample);
+    setLoading(false);
+    setLookupId("");
+    setSection("Overview");
 
+    currentAnalysis.current = "";
+    setReportLoading(false);
     setAnalysisId("");
     setResult(null);
     setResultType("");
@@ -118,6 +184,8 @@ export default function Analysis() {
     setStartingAnalysis(true);
     setError("");
 
+    currentAnalysis.current = "";
+    setReportLoading(false);
     setAnalysisId("");
     setResult(null);
     setResultType("");
@@ -183,7 +251,11 @@ export default function Analysis() {
         );
       }
 
+      currentAnalysis.current = newAnalysisId;
       setAnalysisId(newAnalysisId);
+      setLookupId(newAnalysisId);
+      setSection(type === "dynamic" ? "Dynamic evidence" : type === "ghidra" ? "Static analysis" : "Overview");
+      document.getElementById("current-investigation")?.scrollIntoView({ block: "start" });
 
       setAnalysisStatus(
         data.analysis.status || "queued"
@@ -210,7 +282,7 @@ export default function Analysis() {
    * ======================================================
    */
 
-  async function loadGhidraResult(id) {
+  async function loadGhidraResult(id, isCurrent) {
     setLoading(true);
     setError("");
 
@@ -218,6 +290,7 @@ export default function Analysis() {
       const data =
         await getGhidraEvidence(id);
 
+      if (!isCurrent()) return;
       setResult(data.evidence);
       setResultType("ghidra");
       setRisk(null);
@@ -226,12 +299,13 @@ export default function Analysis() {
       setImportSearch("");
       setStringSearch("");
     } catch (err) {
+      if (!isCurrent()) return;
       setError(
         err.message ||
           "Could not retrieve Ghidra analysis."
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
@@ -243,7 +317,7 @@ export default function Analysis() {
 
   // Fetch IOCs already persisted by the backend.
   // This GET request does not contact VirusTotal.
-  async function loadAnalysisIOCs(id) {
+  async function loadAnalysisIOCs(id, isCurrent) {
     if (!id) {
       setAnalysisIOCs([]);
       return;
@@ -255,17 +329,19 @@ export default function Analysis() {
     try {
       const data = await getAnalysisIOCs(id);
 
+      if (!isCurrent()) return;
       setAnalysisIOCs(
         Array.isArray(data.iocs) ? data.iocs : []
       );
       setIocCacheFlags({});
     } catch (err) {
+      if (!isCurrent()) return;
       setAnalysisIOCs([]);
       setIocError(
         err.message || "Could not retrieve stored IOCs."
       );
     } finally {
-      setIocLoading(false);
+      if (isCurrent()) setIocLoading(false);
     }
   }
 
@@ -320,7 +396,7 @@ export default function Analysis() {
    * ======================================================
    */
 
-  async function loadStaticResult(id) {
+  async function loadStaticResult(id, isCurrent) {
     setLoading(true);
     setError("");
 
@@ -331,24 +407,26 @@ export default function Analysis() {
       const riskData =
         await getRiskAssessment(id);
 
+      if (!isCurrent()) return;
       setResult(data.result);
       setResultType("static");
       setRisk(riskData.risk);
 
       // IOC retrieval is independent; an IOC API error must not
       // prevent the static analysis results from being displayed.
-      await loadAnalysisIOCs(id);
+      await loadAnalysisIOCs(id, isCurrent);
 
       setFunctionSearch("");
       setImportSearch("");
       setStringSearch("");
     } catch (err) {
+      if (!isCurrent()) return;
       setError(
         err.message ||
           "Could not retrieve static analysis."
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
@@ -358,13 +436,14 @@ export default function Analysis() {
    * ======================================================
    */
 
-  async function loadDynamicResult(id) {
+  async function loadDynamicResult(id, isCurrent) {
     setLoading(true);
     setError("");
 
     try {
       const dynamicResult = await getDynamicAnalysis(id);
 
+      if (!isCurrent()) return;
       setBehaviorRisk(null);
       setDynamicResult(dynamicResult);
       setResult(null);
@@ -375,12 +454,13 @@ export default function Analysis() {
       setImportSearch("");
       setStringSearch("");
     } catch (err) {
+      if (!isCurrent()) return;
       setError(
         err.message ||
           "Could not retrieve dynamic behavior analysis."
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
@@ -405,6 +485,7 @@ export default function Analysis() {
       const data =
         await getAnalysisReport(id);
 
+      if (currentAnalysis.current !== id) return;
       if (!data.report) {
         throw new Error(
           "The backend did not return a report."
@@ -424,220 +505,11 @@ export default function Analysis() {
           new Date().toLocaleString(),
       });
     } catch (err) {
-      setError(
-        err.message ||
-          "Could not generate investigation report."
-      );
+      if (currentAnalysis.current === id) {
+        setError(err.message || "Could not generate investigation report.");
+      }
     } finally {
-      setReportLoading(false);
-    }
-  }
-
-  /*
-   * ======================================================
-   * MANUAL SEARCH
-   * ======================================================
-   */
-
-  async function handleSearch(event) {
-    event.preventDefault();
-
-    if (!analysisId.trim()) {
-      setError("Enter an analysis ID.");
-      return;
-    }
-
-    const id = analysisId.trim();
-
-    setError("");
-    setResult(null);
-    setResultType("");
-    setRisk(null);
-    setDynamicResult(null);
-    setBehaviorRisk(null);
-    setReport(null);
-
-    try {
-      const statusData =
-        await getAnalysisStatus(id);
-
-      const status = String(
-        statusData.status || ""
-      ).toLowerCase();
-
-      setAnalysisStatus(status);
-
-      setAnalysisType(
-        statusData.analysis_type || ""
-      );
-
-      if (status === "completed") {
-        if (
-          statusData.analysis_type === "static"
-        ) {
-          await loadStaticResult(id);
-        } else if (
-          statusData.analysis_type === "ghidra"
-        ) {
-          await loadGhidraResult(id);
-        } else if (
-          statusData.analysis_type === "dynamic"
-        ) {
-          await loadDynamicResult(id);
-        } else {
-          setError(
-            "Analysis completed, but its analysis type is unknown."
-          );
-        }
-
-        return;
-      }
-
-      if (status === "failed") {
-        setError("The analysis job failed.");
-        return;
-      }
-
-      setError(
-        `Analysis is currently ${
-          status || "in progress"
-        }. Please wait for completion.`
-      );
-    } catch (err) {
-      setError(
-        err.message ||
-          "Could not retrieve analysis status."
-      );
-    }
-  }
-
-  /*
-   * ======================================================
-   * MANUAL STATIC LOAD
-   * ======================================================
-   */
-
-  async function loadStaticAnalysis() {
-    if (!analysisId.trim()) {
-      setError("Enter an analysis ID.");
-      return;
-    }
-
-    const id = analysisId.trim();
-
-    setError("");
-    setResult(null);
-    setResultType("");
-    setRisk(null);
-    setDynamicResult(null);
-    setBehaviorRisk(null);
-    setReport(null);
-
-    try {
-      const statusData =
-        await getAnalysisStatus(id);
-
-      const status = String(
-        statusData.status || ""
-      ).toLowerCase();
-
-      setAnalysisStatus(status);
-
-      setAnalysisType(
-        statusData.analysis_type || ""
-      );
-
-      if (status === "failed") {
-        setError("The analysis job failed.");
-        return;
-      }
-
-      if (status !== "completed") {
-        setError(
-          `Analysis is currently ${
-            status || "in progress"
-          }. Please wait for completion.`
-        );
-
-        return;
-      }
-
-      if (
-        statusData.analysis_type !== "static"
-      ) {
-        setError(
-          "This analysis ID is not a static analysis."
-        );
-
-        return;
-      }
-
-      await loadStaticResult(id);
-    } catch (err) {
-      setError(
-        err.message ||
-          "Could not retrieve static analysis."
-      );
-    }
-  }
-
-  /*
-   * ======================================================
-   * MANUAL DYNAMIC LOAD
-   * ======================================================
-   */
-
-  async function loadDynamicAnalysis() {
-    if (!analysisId.trim()) {
-      setError("Enter an analysis ID.");
-      return;
-    }
-
-    const id = analysisId.trim();
-
-    setError("");
-    setResult(null);
-    setResultType("");
-    setRisk(null);
-    setDynamicResult(null);
-    setBehaviorRisk(null);
-    setReport(null);
-
-    try {
-      const statusData = await getAnalysisStatus(id);
-
-      const status = String(
-        statusData.status || ""
-      ).toLowerCase();
-
-      setAnalysisStatus(status);
-      setAnalysisType(statusData.analysis_type || "");
-
-      if (status === "failed") {
-        setError("The analysis job failed.");
-        return;
-      }
-
-      if (status !== "completed") {
-        setError(
-          `Analysis is currently ${
-            status || "in progress"
-          }. Please wait for completion.`
-        );
-        return;
-      }
-
-      if (statusData.analysis_type !== "dynamic") {
-        setError("This analysis ID is not a dynamic analysis.");
-        return;
-      }
-
-      await loadDynamicResult(id);
-    } catch (err) {
-      setError(
-        err.message ||
-          "Could not retrieve dynamic analysis."
-      );
+      if (currentAnalysis.current === id) setReportLoading(false);
     }
   }
 
@@ -655,6 +527,7 @@ export default function Analysis() {
     let cancelled = false;
     let intervalId = null;
     let checking = false;
+    let checks = 0;
 
     const id = analysisId.trim();
 
@@ -663,6 +536,11 @@ export default function Analysis() {
         return;
       }
 
+      if (++checks > 60) {
+        clearInterval(intervalId);
+        setError("Automatic polling paused. Open this investigation again to refresh its status.");
+        return;
+      }
       checking = true;
 
       try {
@@ -677,6 +555,7 @@ export default function Analysis() {
           data.status || ""
         ).toLowerCase();
 
+        setError("");
         setAnalysisStatus(status);
 
         setAnalysisType(
@@ -692,15 +571,15 @@ export default function Analysis() {
           if (
             data.analysis_type === "static"
           ) {
-            await loadStaticResult(id);
+            await loadStaticResult(id, () => !cancelled);
           } else if (
             data.analysis_type === "ghidra"
           ) {
-            await loadGhidraResult(id);
+            await loadGhidraResult(id, () => !cancelled);
           } else if (
             data.analysis_type === "dynamic"
           ) {
-            await loadDynamicResult(id);
+            await loadDynamicResult(id, () => !cancelled);
           } else {
             setError(
               "Analysis completed, but its analysis type is unknown."
@@ -719,11 +598,12 @@ export default function Analysis() {
           setLoading(false);
 
           setError(
-            "The analysis job failed. Check the backend worker logs for details."
+            "The analysis job failed. Retry the upload or start another permitted stage."
           );
         }
       } catch (err) {
         if (!cancelled) {
+          if ([400, 401, 403, 404, 422].includes(err.status)) clearInterval(intervalId);
           setError(
             err.message ||
               "Could not check analysis status."
@@ -748,7 +628,7 @@ export default function Analysis() {
         clearInterval(intervalId);
       }
     };
-  }, [analysisId]);
+  }, [analysisId, pollRevision]);
 
   /*
    * ======================================================
@@ -812,7 +692,7 @@ export default function Analysis() {
                 : analysisType === "ghidra"
                 ? "Ghidra analysis job"
                 : analysisType === "dynamic"
-                ? "Dynamic sandbox analysis job (Synthetic Test Mode)"
+                ? "Dynamic evidence job"
                 : "Analysis job"}
             </p>
           </div>
@@ -2697,9 +2577,9 @@ export default function Analysis() {
                       <p>{enrichmentData.message}</p>
                     )}
 
-                    {enrichmentData.permalink && (
+                    {virusTotalLink(enrichmentData.permalink) && (
                       <a
-                        href={enrichmentData.permalink}
+                        href={virusTotalLink(enrichmentData.permalink)}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
@@ -2855,8 +2735,9 @@ export default function Analysis() {
           <h2>{isSynthetic ? "Synthetic Sandbox Test Results" : "Dynamic Analysis Results"}</h2>
           {isSynthetic && (
             <p>
-              This controlled sandbox test validates process, filesystem, and
-              behavior-correlation monitoring. The uploaded sample was not executed.
+              {behavior.sample_transferred === false ?
+                "Prepared demonstration telemetry. The sample was neither transferred nor executed." :
+                "Controlled sandbox telemetry for process and filesystem monitoring. The uploaded sample was not executed."}
             </p>
           )}
 
@@ -3249,7 +3130,6 @@ export default function Analysis() {
 
         {renderIOCs(data.iocs)}
 
-        {renderIOCEnrichment()}
 
         {data.pe && (
           <section>
@@ -3316,247 +3196,99 @@ export default function Analysis() {
    * ======================================================
    */
 
+  const sections = ["Overview", "Static analysis", "Dynamic evidence", "Intelligence & IOCs", "Relationships", "Reports"];
+  const hasStaticResult = resultType === "static" && Boolean(result);
+  const ready = analysisStatus === "completed";
+  const staticSource = ready && analysisType === "static";
+  const peSections = result?.pe?.sections;
+  const hasEntropy = Array.isArray(peSections) && peSections.some(({ entropy }) => Number.isFinite(entropy));
+
   return (
-    <main className="analysis-page">
-      <header>
-        <h1>
-          Malware Analysis Platform
-        </h1>
+    <div className="workspace-shell">
+      <a className="workspace-skip" href="#workspace">Skip to workspace</a>
+      <aside className="workspace-sidebar" aria-label="Workspace navigation">
+        <a href="#workspace" className="workspace-brand"><span aria-hidden="true">∴</span><strong>Malware Analysis<small>Platform</small></strong></a>
+        <nav aria-label="Workspace">
+          <a href="#workspace"><span aria-hidden="true">▦</span> Workspace</a>
+          <a href="#new-analysis"><span aria-hidden="true">＋</span> New analysis</a>
+          <a href="#investigation"><span aria-hidden="true">◇</span> Investigation</a>
+        </nav>
+        <div className="workspace-sidebar-note"><span className="workspace-status available">{cloudMode ? "Hosted demo" : "Local workspace"}</span><p>Real malware execution disabled</p></div>
+      </aside>
+      <main className="analysis-page workspace-main">
+        <Dashboard revision={analysisId + analysisStatus + (sample?.id || "")} onOpen={openAnalysis} />
+        <section id="new-analysis" className="workspace-section workspace-card" aria-labelledby="intake-title">
+          <div className="section-heading"><h2 id="intake-title">New analysis</h2><span className="workspace-tag">Sample intake</span></div>
+          <FileUpload onUploadSuccess={handleUploadSuccess} />
+          {sample && <div className="workspace-sample">
+            <h3>{sample.filename}</h3>
+            <dl><div><dt>Sample ID</dt><dd><code>{sample.id}</code></dd></div><div><dt>SHA-256</dt><dd><code>{sample.sha256}</code></dd></div></dl>
+            <div className="workspace-actions">
+              <button className="workspace-primary" type="button" onClick={() => createAnalysis("static")} disabled={startingAnalysis}>{startingAnalysis ? "Starting…" : "Start static analysis"}</button>
+              {!cloudMode && <button type="button" onClick={() => createAnalysis("ghidra")} disabled={startingAnalysis || /\.(c|cc|cpp|h|hpp|py|js|jsx|ts|tsx|java|go|rs|php|rb|sh|ps1|bat|cmd|txt|md)$/i.test(sample.filename || "")}>Start Ghidra analysis</button>}
+              {!cloudMode && <button type="button" onClick={() => createAnalysis("dynamic", "synthetic")} disabled={startingAnalysis}>Start Docker synthetic test</button>}
+            </div>
+            {!cloudMode && <p className="workspace-muted">Docker synthetic testing transfers the sample into a local sandbox and generates controlled telemetry. Execution stays disabled.</p>}
+          </div>}
+        </section>
 
-        <p>
-          Upload samples and inspect static, Ghidra,
-          and controlled dynamic sandbox evidence
-        </p>
-      </header>
-
-      <FileUpload
-        onUploadSuccess={
-          handleUploadSuccess
-        }
-      />
-
-      {sample && (
-        <section className="sample-details">
-          <h2>Uploaded Sample</h2>
-
-          <p>
-            <strong>Filename:</strong>{" "}
-            {sample.filename}
-          </p>
-
-          <p>
-            <strong>Sample ID:</strong>{" "}
-            {sample.id}
-          </p>
-
-          <p>
-            <strong>SHA-256:</strong>{" "}
-            {sample.sha256}
-          </p>
-
-          <div>
-            <button
-              type="button"
-              onClick={() =>
-                createAnalysis("static")
-              }
-              disabled={
-                startingAnalysis
-              }
-            >
-              {startingAnalysis
-                ? "Starting..."
-                : "Start Static Analysis"}
-            </button>
-
-            {sample &&
-  /\.(c|cc|cpp|cxx|h|hpp|py|js|jsx|ts|tsx|java|go|rs|php|rb|sh|ps1|bat|cmd|txt|md)$/i.test(
-    sample.filename || ""
-  ) ? (
-    <button
-      type="button"
-      disabled
-      title="Ghidra analysis requires a compiled binary"
-    >
-      Ghidra Unavailable ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬ Binary Required
-    </button>
-  ) : (
-    <button
-      type="button"
-      onClick={() =>
-        createAnalysis("ghidra")
-      }
-      disabled={
-        startingAnalysis
-      }
-    >
-      {startingAnalysis
-        ? "Starting..."
-        : "Start Ghidra Analysis"}
-    </button>
-  )}
+        <section id="investigation" className="workspace-section" aria-labelledby="current-investigation">
+          <div className="workspace-investigation-heading"><h2 id="current-investigation">Investigation</h2>
+            {analysisStatus && <span className={"workspace-status " + analysisStatus}>{getStatusLabel(analysisStatus)}</span>}
           </div>
-
-          <div className="dynamic-analysis-mode">
-            <h3>Dynamic Analysis</h3>
-
-            <p>
-              <strong>Execution Mode: Synthetic Test</strong>
-            </p>
-
-            <p>
-              The uploaded sample will be transferred into the isolated Docker
-              sandbox, but it will not be executed. The platform will generate
-              controlled synthetic activity for behavioral monitoring.
-            </p>
-
-            <button
-              type="button"
-              onClick={() =>
-                createAnalysis("dynamic", "synthetic")
-              }
-              disabled={startingAnalysis}
-            >
-              {startingAnalysis
-                ? "Starting..."
-                : "Start Synthetic Sandbox Test"}
-            </button>
+          <form className="workspace-card workspace-lookup" onSubmit={(event) => { event.preventDefault(); openAnalysis(lookupId.trim()); }}>
+            <label htmlFor="analysis-id">Find an investigation by ID</label>
+            <div className="workspace-actions"><input id="analysis-id" value={lookupId}
+              onChange={(event) => setLookupId(event.target.value)} placeholder="Analysis UUID" required />
+              <button type="submit">Open investigation</button></div>
+            {analysisId && <p className="workspace-muted"><span>Current ID </span><code>{analysisId}</code></p>}
+          </form>
+          {error && <p role="alert" className="workspace-notice">{error}</p>}
+          {renderAnalysisStatus()}
+          <nav className="workspace-tabs" aria-label="Investigation sections">
+            {sections.map((label) => <button type="button" key={label} aria-pressed={section === label}
+              onClick={() => setSection(label)}>{label}</button>)}
+          </nav>
+          <div hidden={section !== "Overview"}>
+            {hasStaticResult ? renderRiskAssessment() : <div className="workspace-card">
+              <h3>{ready ? "Stage complete" : "Investigation overview"}</h3>
+              <p className="workspace-muted">{ready ? "Review the results in the corresponding evidence section." : "Run a new analysis or open a recent investigation to see its results."}</p>
+            </div>}
+          </div>
+          <div hidden={section !== "Static analysis"}>
+            {section === "Static analysis" && hasStaticResult && hasEntropy && <section className="workspace-card">
+              <h3>PE section entropy</h3>
+              <ul className="workspace-entropy">{peSections.filter(({ entropy }) => Number.isFinite(entropy)).map((entry, index) =>
+                <li key={entry.name + index}><span>{entry.name || "Unnamed"}</span><meter min="0" max="8" value={entry.entropy}>{entry.entropy}</meter><strong>{entry.entropy.toFixed(2)} / 8</strong></li>)}</ul>
+            </section>}
+            {section === "Static analysis" && (hasStaticResult ? renderStaticResult(result) :
+              resultType === "ghidra" && result ? renderGhidraResult(result) :
+              <p className="workspace-empty">Open a completed static or Ghidra result to view file evidence.</p>)}
+          </div>
+          <div hidden={section !== "Dynamic evidence"}>
+            {section === "Dynamic evidence" && (resultType === "dynamic" ? renderDynamicResult() : <div className="workspace-card">
+              <h3>Behavior observations</h3><p className="workspace-muted">Prepared behavior is available after static analysis of a built-in fixture. Synthetic and unverified observations are labeled N/A for behavior risk.</p>
+              {staticSource && <button type="button" disabled={startingAnalysis} onClick={loadDemoBehavior}>Load synthetic demo behavior</button>}
+              {hasStaticResult && analysisId && cloudMode && <p className="workspace-muted">External sandbox controls are in Intelligence &amp; IOCs.</p>}
+            </div>)}
+          </div>
+          <div hidden={section !== "Intelligence & IOCs"}>
+            {hasStaticResult && analysisId ? <><AnalysisProviders key={analysisId} analysisId={analysisId} />{renderIOCEnrichment()}</> :
+              <p className="workspace-empty">Open a completed static investigation to view indicators and provider options.</p>}
+          </div>
+          <div hidden={section !== "Relationships"}>
+            {section === "Relationships" && <><AnalysisComparison /><CrossSampleCorrelation /></>}
+          </div>
+          <div hidden={section !== "Reports"} className={section === "Reports" ? "active-report-panel" : ""}>
+            {ready && ["static", "dynamic"].includes(analysisType) ?
+              <div className="workspace-card"><h3>Evidence report</h3><p className="workspace-muted">Build a deterministic report from the current evidence.</p>
+                <button type="button" onClick={generateReport} disabled={reportLoading || loading}>{reportLoading ? "Generating…" : "Generate technical evidence report"}</button>
+              </div> : <p className="workspace-empty">Reports become available after an eligible analysis completes.</p>}
+            {renderInvestigationReport()}
+            {hasStaticResult && analysisId && <InvestigationReports key={analysisId} analysisId={analysisId} />}
           </div>
         </section>
-      )}
-
-      {analysisId && (
-        <section className="analysis-details">
-          <h2>
-            Analysis Job Created
-          </h2>
-
-          <p>
-            <strong>
-              Analysis ID:
-            </strong>{" "}
-            {analysisId}
-          </p>
-
-          <p>
-            Use this ID to load the completed
-            analysis result.
-          </p>
-        </section>
-      )}
-
-      {renderAnalysisStatus()}
-
-      <section className="evidence-search">
-        <h2>
-          Load Existing Analysis
-        </h2>
-
-        <form onSubmit={handleSearch}>
-          <label htmlFor="analysis-id">
-            Analysis ID
-          </label>
-
-          <input
-            id="analysis-id"
-            value={analysisId}
-            onChange={(event) =>
-              setAnalysisId(
-                event.target.value
-              )
-            }
-            placeholder="Enter analysis UUID"
-            required
-          />
-
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "Loading..."
-                : "Load Ghidra Evidence"}
-            </button>
-
-            <button
-              type="button"
-              onClick={
-                loadStaticAnalysis
-              }
-              disabled={loading}
-            >
-              {loading
-                ? "Loading..."
-                : "Load Static Analysis"}
-            </button>
-
-            <button
-              type="button"
-              onClick={loadDynamicAnalysis}
-              disabled={loading}
-            >
-              {loading
-                ? "Loading..."
-                : "Load Dynamic Behavior"}
-            </button>
-
-            <button
-              type="button"
-              onClick={generateReport}
-              disabled={
-                reportLoading ||
-                loading ||
-                analysisStatus !==
-                  "completed" ||
-                !["static", "dynamic"].includes(
-                  analysisType
-                )
-              }
-            >
-              {reportLoading
-                ? "Generating..."
-                : "Generate Investigation Report"}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {error && (
-        <p
-          role="alert"
-          className="error"
-        >
-          {error}
-        </p>
-      )}
-
-      {renderInvestigationReport()}
-
-      {resultType === "static" && result && analysisId && (
-        <InvestigationReports key={analysisId} analysisId={analysisId} />
-      )}
-
-      {resultType === "static" && result && analysisId && (
-        <AnalysisProviders key={analysisId} analysisId={analysisId} />
-      )}
-
-      {resultType === "static" &&
-        renderRiskAssessment()}
-
-      {result &&
-        resultType === "static" &&
-        renderStaticResult(result)}
-
-      {result &&
-        resultType === "ghidra" &&
-        renderGhidraResult(result)}
-
-      {resultType === "dynamic" &&
-        renderDynamicResult()}
-
-      <AnalysisComparison />
-      <CrossSampleCorrelation />
-    </main>
+      </main>
+    </div>
   );
 }

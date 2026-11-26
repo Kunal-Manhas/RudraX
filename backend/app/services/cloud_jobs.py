@@ -15,6 +15,7 @@ from backend.app.models.sample import Sample
 from backend.app.services.ioc_persistence import persist_extracted_iocs
 from backend.app.services.lightweight_static import LightweightStaticProvider
 from backend.app.services.providers import ProviderError, StaticAnalysisProvider
+from backend.app.services.provider_quota import reserve_provider
 from backend.app.services import triage, triage_evidence
 
 
@@ -60,8 +61,10 @@ def queue_external(db: Session, sample_id: str, payload: bytes) -> Analysis:
 
 
 def _queue_job(db: Session, sample_id: str, payload: bytes, *, external: bool = False) -> Analysis:
+    # Admission is shared by all workspaces, even on a scoped request session.
+    jobs = CloudJob.__table__
     count, active = db.execute(select(
-        func.count(), func.count(CloudJob.available_at),
+        func.count(), func.count(jobs.c.available_at),
     )).one()
     if count >= settings.cloud_result_limit or active >= settings.cloud_queue_limit:
         raise CloudCapacityError
@@ -108,6 +111,10 @@ def _claim(db: Session):
             error = external_claim_error(job, analysis, now)
             if error:
                 _finish(job, analysis, "failed", error)
+                db.flush()
+                continue
+            if not reserve_provider(db, "triage", count=2 if job.external_task_id else 1):
+                _finish(job, analysis, "failed", "daily_quota")
                 db.flush()
                 continue
         elif job.attempts >= MAX_ATTEMPTS or not job.payload:

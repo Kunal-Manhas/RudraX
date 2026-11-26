@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.models.sample import Sample
 from backend.app.services.cloud_jobs import latest_cloud_analysis, lock_admission, queue_static
+from backend.app.services.demo_fixtures import FIXTURE_NAMES
 
 
 CHUNK_SIZE = 1024 * 1024  # 1 MB
@@ -180,7 +181,7 @@ async def store_sample(
     sha256_hex = sha256.hexdigest()
 
     existing = db.scalar(
-        select(Sample).where(Sample.sha256 == sha256_hex)
+        select(Sample).where(Sample.sha256 == sha256_hex, Sample.workspace_digest == "")
     )
 
     if existing:
@@ -232,6 +233,9 @@ def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
     from backend.app.services.triage import fixture_approved
 
     sha256 = hashlib.sha256(payload).hexdigest()
+    original_name = FIXTURE_NAMES.get(sha256)
+    if not original_name and sha256 not in settings.demo_approved_sha256 and not fixture_approved(payload, sha256):
+        raise ValueError("This fixture is not approved for the hosted demonstration.")
     try:
         decoded = payload.decode("utf-8")
         text_fixture = all(c.isprintable() or c in "\t\r\n" for c in decoded)
@@ -251,7 +255,8 @@ def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
 
     file_type, mime_type = detect_file_type(payload[:SNIFF_SIZE])
     sample = Sample(
-        filename=filename, size=len(payload), md5=hashlib.md5(payload).hexdigest(),
+        filename=original_name or ("approved-fixture.exe" if not text_fixture else "approved-fixture.txt"),
+        workspace_digest=db.info["workspace_digest"], size=len(payload), md5=hashlib.md5(payload).hexdigest(),
         sha1=hashlib.sha1(payload).hexdigest(), sha256=sha256, file_type=file_type,
         mime_type=mime_type, storage_path="",
     )

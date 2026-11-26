@@ -23,7 +23,7 @@ from correlation.behavior_risk_scoring import assess_external_behavior, calculat
 ANALYSIS_ID = "22222222-2222-4222-8222-222222222222"
 ROOT = f"/api/v1/analyses/{ANALYSIS_ID}"
 TOKEN = "local-test-demo-token" * 2
-HEADERS = {"Authorization": f"Bearer {TOKEN}"}
+HEADERS = {"Authorization": f"Bearer {TOKEN}", "X-Workspace-Access": "a" * 64}
 EXTERNAL_ID = "fixture-abc123"
 TASK = "behavioral1"
 
@@ -44,7 +44,9 @@ def demo(client, test_db, monkeypatch):
     payload = harmless_pe_headers()
     digest = hashlib.sha256(payload).hexdigest()
     analysis = test_db.get(Analysis, ANALYSIS_ID)
-    test_db.get(Sample, analysis.sample_id).sha256 = digest
+    sample = test_db.get(Sample, analysis.sample_id)
+    sample.sha256 = digest
+    sample.workspace_digest = hashlib.sha256(b"a" * 64).hexdigest()
     test_db.commit()
     for key, value in {
         "profile": "cloud", "cloud_access_token": SecretStr(TOKEN), "dynamic_provider": "triage",

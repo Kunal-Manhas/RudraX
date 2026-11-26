@@ -1,5 +1,8 @@
 import asyncio
+from collections import deque
+from hashlib import sha256
 from hmac import compare_digest
+from time import monotonic
 import re
 
 from starlette.responses import JSONResponse
@@ -11,6 +14,7 @@ class CloudHTTP:
     def __init__(self, app):
         self.app = app
         self.upload_active = False
+        self.requests = deque()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and settings.profile != "cloud" and scope["method"] == "POST" and re.fullmatch(
@@ -26,11 +30,36 @@ class CloudHTTP:
             await self.app(scope, receive, send)
             return
 
+        original_send = send
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                headers = [(name, value) for name, value in message.get("headers", []) if name != b"cache-control"]
+                message = {**message, "headers": headers + [
+                    (b"cache-control", b"private, no-store"), (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"), (b"referrer-policy", b"no-referrer"),
+                ]}
+            await original_send(message)
+
         headers = dict(scope["headers"])
         expected = b"Bearer " + settings.cloud_access_token.get_secret_value().encode()
         if not compare_digest(headers.get(b"authorization", b""), expected):
             await JSONResponse({"detail": "Demo access required."}, 401)(scope, receive, send)
             return
+
+        workspace = headers.get(b"x-workspace-access", b"")
+        if not re.fullmatch(rb"[a-f0-9]{64}", workspace):
+            await JSONResponse({"detail": "Workspace access required."}, 401)(scope, receive, send)
+            return
+        now = monotonic()
+        while self.requests and self.requests[0] <= now - 60:
+            self.requests.popleft()
+        if len(self.requests) >= settings.cloud_requests_per_minute:
+            await JSONResponse({"detail": "Workspace request limit reached."}, 429,
+                               headers={"Retry-After": "60"})(scope, receive, send)
+            return
+        self.requests.append(now)
+        scope = {**scope, "workspace_digest": sha256(workspace).hexdigest()}
 
         uploads_file = scope["path"].rstrip("/") == "/api/v1/samples/upload" or re.fullmatch(
             r"/api/v1/analyses/[^/]+/external/?", scope["path"]

@@ -54,10 +54,11 @@ def enqueue_report(
         return existing, True
     if config and (latest := find_latest(db, analysis_id, owner)) and latest.status in ("pending", "processing"):
         return latest, True
-    if db.scalar(select(func.count()).select_from(InvestigationReport)) >= settings.ai_report_capacity:
+    reports = InvestigationReport.__table__
+    if db.scalar(select(func.count()).select_from(reports)) >= settings.ai_report_capacity:
         raise ReportCapacityError
-    if config and db.scalar(select(func.count()).select_from(InvestigationReport).where(
-        InvestigationReport.available_at.is_not(None)
+    if config and db.scalar(select(func.count()).select_from(reports).where(
+        reports.c.available_at.is_not(None)
     )) >= settings.cloud_queue_limit:
         config, fallback_reason = None, "queue_full"
     now = now_utc()

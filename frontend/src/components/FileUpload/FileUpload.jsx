@@ -1,219 +1,95 @@
-import { useState } from "react";
-import { apiFetch } from "../../services/api";
+import { useEffect, useRef, useState } from "react";
+import { apiFetch, cloudMode, workspaceRequest } from "../../services/api";
 
 export default function FileUpload({ onUploadSuccess }) {
+  const input = useRef(null);
+  const [catalog, setCatalog] = useState(null);
   const [file, setFile] = useState(null);
+  const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    let current = true;
+    workspaceRequest("/demo/fixtures").then((data) => { if (current) setCatalog(data); })
+      .catch(() => { if (current) setError("Demo fixtures are temporarily unavailable."); });
+    return () => { current = false; };
+  }, []);
+
+  function select(files) {
+    const selected = files[0];
+    setFile(null);
+    setMessage("");
+    setError("");
+    if (!selected) return;
+    if (files.length !== 1) { setError("Choose one file at a time."); return; }
+    if (!selected.size) { setError("The selected file is empty."); return; }
+    if (catalog?.upload_limit && selected.size > catalog.upload_limit) {
+      setError("The selected file exceeds the upload limit."); return;
+    }
+    setFile(selected);
+  }
+
   async function handleUpload(event) {
     event.preventDefault();
-
-    if (!file) {
-      setError("Please select a file first.");
-      return;
-    }
-
+    if (!file || loading) return;
     setLoading(true);
     setMessage("");
     setError("");
-
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await apiFetch(
-        "/api/v1/samples/upload",
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      const data = await response
-        .json()
-        .catch(() => ({}));
-
-      /*
-       * ==================================================
-       * NORMAL UPLOAD
-       * ==================================================
-       */
-
-      if (response.ok) {
-        if (!data.sample) {
-          throw new Error(
-            "Upload succeeded, but the backend did not return sample information."
-          );
-        }
-
-        setMessage(
-          "File uploaded successfully."
-        );
-
-        setError("");
-        setFile(null);
-
-        event.target.reset();
-
-        if (onUploadSuccess) {
-          onUploadSuccess(data.sample);
-        }
-
-        return;
+      const body = new FormData();
+      body.append("file", file);
+      const response = await apiFetch("/api/v1/samples/upload", { method: "POST", body });
+      const data = await response.json().catch(() => ({}));
+      const duplicate = response.status === 409;
+      const uploaded = response.ok ? data.sample : duplicate ? data.detail?.sample : null;
+      if (!uploaded?.id) {
+        throw new Error(typeof data.detail === "string" ? data.detail : data.detail?.message || "Upload failed.");
       }
-
-      /*
-       * ==================================================
-       * EXISTING SAMPLE
-       * ==================================================
-       *
-       * The backend may report that this exact file
-       * already exists.
-       *
-       * We want to reuse that sample instead of treating
-       * it as a fatal upload error.
-       */
-
-      const detail = data?.detail;
-
-      const detailMessage =
-        typeof detail === "string"
-          ? detail
-          : detail?.message ||
-            data?.message ||
-            "";
-
-      const isExistingSample =
-        response.status === 409 ||
-        detailMessage
-          .toLowerCase()
-          .includes("sample already exists") ||
-        detailMessage
-          .toLowerCase()
-          .includes("already exists");
-
-      if (isExistingSample) {
-        /*
-         * Depending on the backend implementation,
-         * the existing sample may be returned directly
-         * as `data.sample`, `data.existing_sample`,
-         * or inside `detail`.
-         */
-
-        const existingSample =
-          data?.sample ||
-          data?.existing_sample ||
-          (typeof detail === "object"
-            ? detail.sample ||
-              detail.existing_sample
-            : null);
-
-        /*
-         * If the backend gives us the existing sample,
-         * immediately use it.
-         */
-
-        if (existingSample?.id) {
-          setMessage(
-            "Sample already exists. Using the existing sample."
-          );
-
-          setError("");
-          setFile(null);
-
-          event.target.reset();
-
-          if (onUploadSuccess) {
-            onUploadSuccess(existingSample);
-          }
-
-          return;
-        }
-
-        /*
-         * If the backend only tells us that the sample
-         * exists but does NOT return its record, show a
-         * useful error instead of pretending we have it.
-         */
-
-        throw new Error(
-          "Sample already exists, but the backend did not return its sample ID."
-        );
-      }
-
-      /*
-       * ==================================================
-       * OTHER SERVER ERRORS
-       * ==================================================
-       */
-
-      throw new Error(
-        detailMessage || "Upload failed."
-      );
-    } catch (err) {
-      setMessage("");
-      setError(
-        err.message ||
-          "An unexpected error occurred."
-      );
+      setMessage(duplicate ? "Identical SHA-256 found. The existing sample is ready to use." : "Upload complete. The sample is ready for static analysis.");
+      setFile(null);
+      input.current.value = "";
+      onUploadSuccess(uploaded);
+    } catch (failure) {
+      setError(failure.message);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <section className="upload-section">
-      <h2>Upload Sample</h2>
-
-      <p>
-        Upload a file for analysis. Only use files
-        you are authorized to analyze, and handle
-        potentially malicious samples safely.
-      </p>
-
+    <div className="workspace-upload">
       <form onSubmit={handleUpload}>
-        <input
-          type="file"
-          onChange={(event) => {
-            setFile(
-              event.target.files?.[0] || null
-            );
-
-            setMessage("");
-            setError("");
-          }}
-        />
-
-        {file && (
-          <p className="selected-file">
-            Selected: {file.name} (
-            {file.size.toLocaleString()} bytes)
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={!file || loading}
-        >
-          {loading
-            ? "Uploading..."
-            : "Upload Sample"}
-        </button>
+        <div className={"upload-dropzone" + (dragging ? " dragging" : "")}
+          onDragOver={(event) => { event.preventDefault(); if (!loading) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            if (!loading) { input.current.value = ""; select(event.dataTransfer.files); }
+          }}>
+          <span className="upload-mark" aria-hidden="true">↑</span>
+          <label htmlFor="sample-upload">Choose a file or drop it here</label>
+          <input id="sample-upload" ref={input} type="file" disabled={loading}
+            aria-describedby="upload-restrictions" onChange={(event) => select(event.target.files)} />
+          <p id="upload-restrictions">{cloudMode ? "Approved harmless fixtures only." : "Static inspection accepts text and binaries. Ghidra requires a supported compiled binary."}
+            {catalog?.upload_limit ? " Maximum size " + (catalog.upload_limit / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " MiB." : ""}</p>
+        </div>
+        {file && <p className="workspace-selection">{file.name} <span>{file.size.toLocaleString()} bytes</span></p>}
+        <button type="submit" className="workspace-primary" disabled={!file || loading}>{loading ? "Uploading…" : "Upload sample"}</button>
       </form>
-
-      {message && (
-        <p className="success-message">
-          {message}
-        </p>
-      )}
-
-      {error && (
-        <p className="error-message">
-          {error}
-        </p>
-      )}
-    </section>
+      <section className="workspace-fixtures" aria-labelledby="fixture-title">
+        <h3 id="fixture-title">Harmless demo fixtures</h3>
+        <p>Use both fixtures to see shared indicators in cross-sample correlation. A completed static job unlocks prepared synthetic behavior.</p>
+        {catalog?.fixtures.map((fixture) => <button key={fixture.id} type="button" disabled={loading} onClick={() => {
+          input.current.value = "";
+          select([new File([fixture.text], fixture.name, { type: "text/plain" })]);
+        }}>{fixture.name}</button>)}
+        <p className="workspace-muted">{cloudMode ? "Keep personal and confidential files out of the public demo." : "Use only files you are authorized to analyze."} Any external sandbox submission requires separate consent.</p>
+      </section>
+      {message && <p className="workspace-notice success" role="status">{message}</p>}
+      {error && <p className="workspace-notice" role="alert">{error}</p>}
+    </div>
   );
 }

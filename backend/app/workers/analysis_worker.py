@@ -24,6 +24,7 @@ from backend.app.services.static_analyzer import (
     save_result,
 )
 
+from backend.app.services.provider_quota import reserve_provider
 from backend.app.services.virustotal import (
     get_file_report,
     normalize_report,
@@ -191,6 +192,9 @@ def process_analysis(analysis_id: str) -> None:
                 "hash lookup..."
             )
 
+            if not reserve_provider(db, "virustotal"):
+                raise RuntimeError("VirusTotal request quota reached.")
+            db.commit()
             raw_report = get_file_report(
                 sample.sha256
             )

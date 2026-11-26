@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, JSON, String, Text, func
+from sqlalchemy import DateTime, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.db.session import Base
@@ -9,6 +9,9 @@ from backend.app.db.session import Base
 
 class Sample(Base):
     __tablename__ = "samples"
+    __table_args__ = (UniqueConstraint("workspace_digest", "sha256", name="uq_samples_workspace_sha256"),)
+
+    workspace_digest: Mapped[str] = mapped_column(String(64), default="", server_default="")
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -41,7 +44,6 @@ class Sample(Base):
     sha256: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        unique=True,
         index=True,
     )
 

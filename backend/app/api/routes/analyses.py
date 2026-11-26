@@ -293,6 +293,9 @@ def get_analysis_behavior(
             ),
         )
 
+    if analysis.execution_mode == "synthetic" and analysis.status == "completed" and analysis.result_data:
+        return {"analysis_id": analysis.id, "status": analysis.status, "behavior": analysis.result_data}
+
     if analysis.execution_mode == "external":
         if analysis.status != "completed" or not analysis.result_data:
             raise HTTPException(409, "External evidence is unavailable.")
@@ -379,6 +382,10 @@ def get_analysis_behavior_risk(
                 "available for dynamic analyses."
             ),
         )
+
+    if analysis.execution_mode == "synthetic" and analysis.status == "completed" and analysis.result_data:
+        return {"analysis_id": analysis.id, "status": analysis.status,
+                "risk": unassessed_behavior_risk(synthetic=True)}
 
     if analysis.execution_mode == "external":
         return {"analysis_id": analysis.id, "status": analysis.status,
@@ -638,6 +645,9 @@ def get_analysis_report(
             "evidence": analysis.result_data,
             "risk": assess_external_behavior(analysis.status, analysis.result_data),
         }
+
+    elif analysis.execution_mode == "synthetic" and analysis.status == "completed" and analysis.result_data:
+        report = build_analysis_report(dynamic_result=analysis.result_data, sample_metadata=sample_metadata)
 
     # SYNTHETIC DYNAMIC INVESTIGATION REPORT
     elif analysis.analysis_type == "dynamic":

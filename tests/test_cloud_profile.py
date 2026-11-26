@@ -1,3 +1,4 @@
+from hashlib import sha256
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from tempfile import TemporaryDirectory
@@ -13,17 +14,22 @@ from backend.app.core.config import Settings, settings
 from backend.app.models.analysis import Analysis
 from backend.app.models.cloud import CloudJob
 from backend.app.services import cloud_jobs, lightweight_static, virustotal
+from backend.app.services.demo_fixtures import FIXTURES
+from backend.app.services.provider_quota import reserve_provider
 from backend.app.services.providers import ProviderError
 
 
 TOKEN = "test-demo-access" * 3
-HEADERS = {"Authorization": f"Bearer {TOKEN}"}
+HEADERS = {"Authorization": f"Bearer {TOKEN}", "X-Workspace-Access": "a" * 64}
 UPLOAD = "/api/v1/samples/upload"
 
 
 @pytest.fixture
 def cloud(client, test_db, monkeypatch):
     monkeypatch.setattr(settings, "profile", "cloud")
+    monkeypatch.setattr(settings, "demo_approved_sha256", [sha256(value).hexdigest() for value in (
+        b"Harmless static fixture at https://example.test/article", b"different", b"Comparison fixture",
+    )])
     monkeypatch.setattr(settings, "cloud_access_token", SecretStr(TOKEN))
     monkeypatch.setattr(settings, "upload_limit_bytes", 1024)
     # The inherited client fixture starts the local lifespan. Drive the job worker explicitly.
@@ -54,6 +60,13 @@ def test_cloud_config_fails_closed_without_leaking_credentials():
         redis_url="", cloud_access_token=TOKEN, cors_origins=["https://example.test"],
     )
     assert config.max_upload_bytes == 2 * 1024 * 1024
+    with pytest.raises(ValidationError, match="explicit CORS"):
+        Settings(_env_file=None, app_env="production", profile="cloud", debug=False,
+                 database_url=config.database_url, redis_url="", cloud_access_token=TOKEN)
+    with pytest.raises(ValidationError, match="hostname verification"):
+        Settings(_env_file=None, app_env="production", profile="cloud", debug=False,
+                 database_url=bad_url + "?sslmode=require", cloud_access_token=TOKEN,
+                 cors_origins=["https://example.test"])
     with pytest.raises(ValidationError):
         Settings(_env_file=None, profile="cloud", debug=False,
                  database_url=config.database_url, cloud_access_token=TOKEN,
@@ -72,7 +85,7 @@ def test_cloud_admission_and_provider_guards(cloud, test_db, monkeypatch):
     assert cloud.post(UPLOAD, files={"file": ("a.txt", b"")}, headers=HEADERS).status_code == 400
 
     sample = submit(cloud)
-    assert sample["filename"] == "fixture.txt"
+    assert sample["filename"] == "approved-fixture.txt"
     assert sample["storage_path"] is None
     duplicate = cloud.post(UPLOAD, files={"file": ("a.txt", b"Harmless static fixture at https://example.test/article")}, headers=HEADERS)
     assert duplicate.status_code == 409
@@ -83,6 +96,96 @@ def test_cloud_admission_and_provider_guards(cloud, test_db, monkeypatch):
     assert cloud.post("/api/v1/analyses/", params=params, headers=HEADERS).status_code == 403
     monkeypatch.setattr(settings, "cloud_queue_limit", 1)
     assert cloud.post(UPLOAD, files={"file": ("a.txt", b"different")}, headers=HEADERS).status_code == 429
+
+
+def test_workspace_isolation_and_prepared_evidence(cloud, test_db, monkeypatch):
+    from backend.app.core import cloud_http
+
+    monkeypatch.setattr(cloud_http, "monotonic", lambda: 10**15)
+    other = {**HEADERS, "X-Workspace-Access": "b" * 64}
+    workspace = "/api/v1/workspace"
+    assert cloud.get(workspace, headers={"Authorization": HEADERS["Authorization"]}).status_code == 401
+    assert cloud.post(UPLOAD, files={"file": ("unapproved.txt", b"unknown text")}, headers=HEADERS).status_code == 400
+    assert cloud.post(UPLOAD, files={"file": ("malformed.exe", b"MZ\x00")}, headers=HEADERS).status_code == 400
+
+    fixture = FIXTURES[0]
+    payload = fixture["text"].encode()
+    owned = submit(cloud, payload)
+    assert owned["filename"] == fixture["name"]
+    duplicate = cloud.post(UPLOAD, files={"file": (fixture["name"], payload)}, headers=HEADERS)
+    assert duplicate.status_code == 409
+    assert len(test_db.scalars(select(CloudJob)).all()) == 1
+    assert cloud_jobs.process_next() == 0
+
+    overview = cloud.get(workspace, headers=HEADERS)
+    assert overview.headers["Cache-Control"] == "private, no-store"
+    data = overview.json()
+    assert data["analyzed_samples"] == 1 and data["analysis_status"] == {"completed": 1}
+    assert data["risk_coverage"]["scored"] == 1 and sum(data["ioc_categories"].values()) > 0
+    analysis_id = data["recent"][0]["id"]
+    root = "/api/v1/analyses/" + analysis_id
+    private = [root, root + "/iocs", root + "/report", "/api/v1/samples/" + owned["id"],
+               "/api/v1/comparisons/analyses", "/api/v1/comparisons/samples/" + analysis_id + "/related"]
+    query = {"baseline_id": analysis_id, "current_id": "22222222-2222-4222-8222-222222222222"}
+    for route in private:
+        assert cloud.get(route, headers=other, params=query).status_code == 404
+
+    report_access = {"X-Report-Access": "c" * 64}
+    created = cloud.post(root + "/investigation-reports", headers={**HEADERS, **report_access}, json={})
+    assert created.status_code == 200
+    report_url = root + "/investigation-reports/" + created.json()["id"]
+    assert cloud.get(report_url, headers={**other, **report_access}).status_code == 404
+
+    synthetic = cloud.post(root + "/demo-behavior", headers=HEADERS).json()
+    assert cloud.post(root + "/demo-behavior", headers=HEADERS).json()["id"] == synthetic["id"]
+    demo = "/api/v1/analyses/" + synthetic["id"]
+    behavior = cloud.get(demo + "/behavior", headers=HEADERS).json()["behavior"]
+    assert behavior["processes"] and behavior["files"] and behavior["sample_transferred"] is False
+    risk = cloud.get(demo + "/behavior-risk", headers=HEADERS).json()["risk"]
+    assert risk["status"] == "not_assessed" and risk["score"] is None and risk["findings"] == []
+    assert "not_assessed" in str(cloud.get(demo + "/report", headers=HEADERS).json())
+    assert cloud.get(workspace, headers=other).json()["recent"] == []
+
+    monkeypatch.setattr(settings, "cloud_result_limit", 1)
+    response = cloud.post(UPLOAD, files={"file": (fixture["name"], payload)}, headers=other)
+    assert response.status_code == 429
+    monkeypatch.setattr(settings, "cloud_result_limit", 2)
+    response = cloud.post(UPLOAD, files={"file": (fixture["name"], payload)}, headers=other)
+    assert response.status_code == 201 and response.json()["sample"]["id"] != owned["id"]
+
+
+def test_cloud_request_limit_recovers_after_a_minute(cloud, monkeypatch):
+    from backend.app.core import cloud_http
+
+    clock = 10**15 + 120
+    monkeypatch.setattr(cloud_http, "monotonic", lambda: clock)
+    monkeypatch.setattr(settings, "cloud_requests_per_minute", 10)
+    for _ in range(10):
+        assert cloud.get("/api/v1/capabilities", headers=HEADERS).status_code == 200
+    limited = cloud.get("/api/v1/capabilities", headers=HEADERS)
+    assert limited.status_code == 429 and limited.headers["Retry-After"] == "60"
+    assert limited.headers["Cache-Control"] == "private, no-store"
+    clock += 60
+    assert cloud.get("/api/v1/capabilities", headers=HEADERS).status_code == 200
+    clock += 120
+
+
+def test_provider_quota_caps_requests_and_prevents_an_extra_call(test_db, monkeypatch):
+    from backend.app.models.provider_usage import ProviderUsage
+
+    monkeypatch.setattr(settings, "virustotal_minute_limit", 1)
+    monkeypatch.setattr(settings, "virustotal_daily_limit", 2)
+    assert reserve_provider(test_db, "virustotal")
+    test_db.commit()
+    assert not reserve_provider(test_db, "virustotal")
+    assert {row.requests for row in test_db.scalars(select(ProviderUsage))} == {1}
+    assert len(test_db.scalars(select(ProviderUsage)).all()) == 2
+
+    monkeypatch.setattr(settings, "triage_daily_limit", 2)
+    assert not reserve_provider(test_db, "triage", count=3)
+    assert reserve_provider(test_db, "triage", count=2)
+    test_db.commit()
+    assert not reserve_provider(test_db, "triage")
 
 
 def test_cloud_processing_persists_result_and_cleans_payload(cloud, test_db, tmp_path, monkeypatch):

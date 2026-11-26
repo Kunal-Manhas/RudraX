@@ -8,3 +8,4 @@ pydantic-settings==2.15.0
 python-multipart==0.0.32
 pefile==2024.8.26
 requests==2.34.2
+certifi==2026.10.18

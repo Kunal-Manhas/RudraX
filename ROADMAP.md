@@ -48,6 +48,18 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Verified** — Mock provider responses, schema validation, local and cloud regressions, and report job and quota checks against disposable PostgreSQL.
 - **Pending** — Confirm provider eligibility and cost, then obtain explicit authorization before any live AI call. Live Triage validation remains separately pending.
 
+## Phase 4 — Investigation workspace and hardening
+
+- **Implemented** — Backend-driven dashboards, fixture intake, investigation navigation and evidence presentation, report exports, hosted workspace isolation, fixture digest authorization, and request and provider quotas.
+- **Verified** — Disposable PostgreSQL 16.15 with TLS reached `1e9d7b86c420`. Browser testing passed the harmless fixture workflow, correlation, prepared telemetry with N/A risk, and report exports at desktop, tablet, and phone widths. External providers were mocked.
+- **Verified** — Live PyPI and npm advisory checks passed after targeted certifi, Vite and source-map-js fixes. Both production builds and dependency health checks passed, along with 62 backend tests and 13 frontend tests.
+- **Pending** — Phase 5 requires deployment authorization. Live analysis provider verification requires separate authorization.
+
+## Phase 5 — Authorized free-tier deployment
+
+- Provision only approved free-tier resources. Run the migration using a dedicated database and a verified TLS connection.
+- Validate exact-origin CORS, authentication and isolation, latency and memory, allowance usage and cost, and deterministic reporting on the hosted service. Follow the [deployment checklist](docs/deployment/phase5-checklist.md).
+
 ## Phase 4 — Investigation interface refinement
 
 - **Pending** — Refine the investigation interface, report navigation, export presentation, and review workflow using the Phase 3 report contract.

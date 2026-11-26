@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from backend.app.db.session import get_db
 from backend.app.models.analysis import Analysis
 from backend.app.models.ioc import IOC
+from backend.app.services.provider_quota import reserve_provider
 from backend.app.services.virustotal import (
     VirusTotalError,
     get_ioc_report,
@@ -190,6 +191,8 @@ def enrich_analysis_ioc(
 
     # Record that enrichment has started before making
     # the external request.
+    if not reserve_provider(db, "virustotal"):
+        raise HTTPException(429, "VirusTotal request quota reached.")
     ioc.enrichment_status = "enriching"
     db.commit()
 

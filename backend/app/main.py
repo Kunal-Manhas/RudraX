@@ -17,6 +17,7 @@ from backend.app.api.routes.analyses import router as analyses_router
 from backend.app.api.routes.analysis_providers import router as providers_router
 from backend.app.api.routes.investigation_reports import router as investigation_router
 from backend.app.api.routes.iocs import router as iocs_router
+from backend.app.api.routes.workspace import router as workspace_router
 from backend.app.api.routes.samples import router as samples_router
 from backend.app.api.routes.comparisons import router as comparisons_router
 from backend.app.core.config import settings
@@ -41,6 +42,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
+    docs_url=None if settings.profile == "cloud" else "/docs",
+    redoc_url=None if settings.profile == "cloud" else "/redoc",
+    openapi_url=None if settings.profile == "cloud" else "/openapi.json",
     title=settings.app_name,
     description="Automated malware analysis platform",
     version="0.1.0",
@@ -57,7 +61,7 @@ if settings.cors_origins:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type", "X-Report-Access"],
+        allow_headers=["Authorization", "Content-Type", "X-Report-Access", "X-Workspace-Access"],
     )
 
 
@@ -67,9 +71,10 @@ def readiness():
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
             connection.execute(text("SELECT id FROM investigation_reports LIMIT 0"))
+            connection.execute(text("SELECT workspace_digest, hash_reputation_at FROM samples LIMIT 0"))
+            connection.execute(text("SELECT provider FROM provider_usage LIMIT 0"))
             if settings.profile == "cloud":
                 connection.execute(text("SELECT consent_at, submission_started FROM cloud_jobs LIMIT 0"))
-                connection.execute(text("SELECT hash_reputation_at FROM samples LIMIT 0"))
                 connection.execute(text("SELECT result_data FROM analyses LIMIT 0"))
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Database or required schema unavailable.") from exc
@@ -83,6 +88,7 @@ def capabilities():
 
 # Register API routes.
 app.include_router(providers_router, prefix="/api/v1")
+app.include_router(workspace_router, prefix="/api/v1")
 app.include_router(investigation_router, prefix="/api/v1")
 app.include_router(
     samples_router,

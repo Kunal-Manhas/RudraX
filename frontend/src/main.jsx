@@ -5,6 +5,7 @@ import CloudAccess from "./components/CloudAccess";
 import "./tailwind.css";
 
 import "./style.css";
+import "./workspace.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

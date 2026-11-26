@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     job_timeout_seconds: int = Field(default=25, ge=2, le=60)
     cloud_queue_limit: int = Field(default=8, ge=1, le=16)
     cloud_result_limit: int = Field(default=100, ge=1, le=200)
+    cloud_requests_per_minute: int = Field(default=120, ge=10, le=600)
+    demo_approved_sha256: list[str] = Field(default_factory=list, max_length=32)
+    virustotal_minute_limit: int = Field(default=4, ge=0, le=4)
+    virustotal_daily_limit: int = Field(default=500, ge=0, le=500)
+    triage_daily_limit: int = Field(default=60, ge=0, le=500)
     threat_intel_provider: Literal["virustotal", "disabled"] = "virustotal"
     dynamic_provider: Literal["triage", "external", "disabled"] = "disabled"
     triage_public_submissions: bool = False
@@ -66,8 +71,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_profile(self):
-        if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in self.triage_approved_sha256):
-            raise ValueError("Triage fixture allowlist must contain lowercase SHA-256 digests.")
+        if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in self.triage_approved_sha256 + self.demo_approved_sha256):
+            raise ValueError("Fixture allowlists must contain lowercase SHA-256 digests.")
         if self.profile == "local":
             if not self.redis_url:
                 raise ValueError("Local profile requires REDIS_URL.")
@@ -85,6 +90,11 @@ class Settings(BaseSettings):
             raise ValueError("Cloud requires a PostgreSQL psycopg URL with TLS enabled.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", self.cloud_access_token.get_secret_value()):
             raise ValueError("Cloud demo access requires a URL-safe token of 32 to 128 characters.")
+        if self.app_env == "production":
+            if database.query.get("sslmode") != "verify-full":
+                raise ValueError("Cloud production requires PostgreSQL hostname verification.")
+            if not self.cors_origins:
+                raise ValueError("Cloud production requires an explicit CORS origin allowlist.")
         for origin in self.cors_origins:
             url = urlsplit(origin)
             if (url.scheme != "https" or not url.hostname or "*" in url.hostname
