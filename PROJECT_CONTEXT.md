@@ -40,6 +40,8 @@ Ghidra runs in an optional local Docker worker with an immutable image, no netwo
 
 Phase 6B adds optional Capstone, LIEF and YARA static evidence through a resource-limited Linux parser. The existing static score remains authoritative. Private executable intake requires a separate access token, a non-production isolated host, a local PostgreSQL endpoint, and verified parser restrictions. The hosted demo allowlist remains the default. [Phase 6B implementation summary](PHASE6B_IMPLEMENTATION_SUMMARY.md)
 
+Phase 6C extends the demo with nine source-reviewed fixtures and keeps the original notes. The cloud API serves and admits exact manifest bytes, and the UI groups the sample library for academic demonstrations. Local verification covered genuine native analysis, Alpha/Beta correlation, structured report export, and the full catalog at 0.1 CPU and 512 MiB. The baseline demo is ready for release review. Advanced parsing remains off for the initial hosted release pending runtime validation. [Phase 6C implementation summary](PHASE6C_IMPLEMENTATION_SUMMARY.md) · [Demo guide](DEMO_FIXTURES_GUIDE.md)
+
 ## Phase 5 hosted release
 
 The tested application source, `fd5de25957070e9010a1e3e0ea5958b003741663`, passed 82 backend and 14 frontend tests, both frontend production builds, dependency health checks, and live Python and npm advisory audits. The Render Free backend uses the Neon pool and accepts CORS only from the Vercel Hobby frontend. Both local builds and deployed JavaScript passed targeted secret scans. [Frontend](https://rudrax-indol.vercel.app) · [Backend liveness](https://rudrax-backend.onrender.com/health)

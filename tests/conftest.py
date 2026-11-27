@@ -98,7 +98,7 @@ def test_db():
 
 
 @pytest.fixture
-def client(test_db):
+def client(test_db, monkeypatch):
     def override_get_db(request: Request):
         digest = request.scope.get("workspace_digest")
         with Session(bind=test_db.bind, info={"workspace_digest": digest}) as db:
@@ -106,6 +106,8 @@ def client(test_db):
         test_db.expire_all()
 
     app.dependency_overrides[get_db] = override_get_db
+    # Each client needs its own upload slot and request budget.
+    monkeypatch.setattr(app, "middleware_stack", None)
 
     with TestClient(app) as test_client:
         yield test_client

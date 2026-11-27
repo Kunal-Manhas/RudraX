@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from backend.app.models.analysis import Analysis
 from backend.app.models.ioc import IOC
 from backend.app.models.sample import Sample
 from backend.app.services.cloud_jobs import lock_admission
-from backend.app.services.demo_fixtures import DEMO_BEHAVIOR, FIXTURES, FIXTURE_NAMES
+from backend.app.services.demo_fixtures import DEMO_BEHAVIOR, FIXTURES, FIXTURE_NAMES, fixture_catalog, fixture_download
 from backend.app.services.providers import provider_availability
 from backend.app.services.static_results import load_static_result
 from correlation.risk_scoring import calculate_risk
@@ -63,13 +63,32 @@ def dashboard(db: Session = Depends(get_db)):
 
 
 @router.get("/demo/fixtures")
-def demo_fixtures():
+def demo_fixtures(expanded: bool = False):
     from backend.app.services.lightweight_static import private_parser_ready
 
     policy = settings.cloud_upload_mode if settings.profile == "cloud" else "local"
-    return {"fixtures": FIXTURES, "upload_limit": settings.max_upload_bytes, "profile": settings.profile,
+    fixtures = fixture_catalog(settings.max_upload_bytes) if expanded else FIXTURES
+    return {"fixtures": fixtures, "upload_limit": settings.max_upload_bytes, "profile": settings.profile,
             "upload_mode": policy,
             "private_parser_ready": policy == "private" and settings.private_upload_allowed() and private_parser_ready()}
+
+
+@router.get("/demo/fixtures/{fixture_id}/download")
+def download_demo_fixture(fixture_id: str):
+    try:
+        fixture = fixture_download(fixture_id, settings.max_upload_bytes)
+    except (OSError, ValueError):
+        raise HTTPException(503, "Demo fixture is temporarily unavailable.") from None
+    if fixture is None:
+        raise HTTPException(404, "Demo fixture not found.")
+    name, payload = fixture
+    headers = {
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "Cache-Control": "private, no-store",
+    }
+    if settings.profile != "cloud":
+        headers["X-Content-Type-Options"] = "nosniff"
+    return Response(payload, media_type="application/octet-stream", headers=headers)
 
 
 @router.post("/analyses/{analysis_id}/demo-behavior")

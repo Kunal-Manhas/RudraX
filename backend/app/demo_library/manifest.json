@@ -1,0 +1,125 @@
+[
+  {
+    "id": "hello-world",
+    "name": "hello-world.exe",
+    "format": "PE EXE",
+    "group": "windows",
+    "description": "A tiny Windows console program that prints a greeting.",
+    "capabilities": [
+      "Architecture and entry point",
+      "Imports and sections",
+      "Capstone and LIEF"
+    ],
+    "size": 6690,
+    "sha256": "c530dfea9d7e9e1b806d8ba21d1e4469ebafddac4d665c4b2eb16a8cf459b17a"
+  },
+  {
+    "id": "encoded-config",
+    "name": "encoded-config.exe",
+    "format": "PE EXE",
+    "group": "windows",
+    "description": "A Windows console program containing an inert Base64 theme label.",
+    "capabilities": [
+      "Extracted strings",
+      "Section entropy",
+      "Capstone disassembly"
+    ],
+    "size": 6758,
+    "sha256": "878640f587f5f3c3cbf1d3b6027078c6376ab029fff6e2b570abd9f013ddc58b"
+  },
+  {
+    "id": "system-utility",
+    "name": "system-utility.exe",
+    "format": "PE EXE",
+    "group": "windows",
+    "description": "A Windows console program that checks the processor count with GetSystemInfo.",
+    "capabilities": [
+      "Ordinary Windows imports",
+      "Sections and symbols",
+      "Capstone disassembly"
+    ],
+    "size": 6933,
+    "sha256": "e84fbd5611b90857dfae6a96dafc66cbe531ff82c348a6cd30de0cafe1632535"
+  },
+  {
+    "id": "math-library",
+    "name": "math-library.dll",
+    "format": "PE DLL",
+    "group": "dll",
+    "description": "A Windows library that exports unsigned addition and multiplication.",
+    "capabilities": [
+      "DLL identification",
+      "Imports and exports",
+      "Bounded disassembly"
+    ],
+    "size": 6932,
+    "sha256": "a969ff9e2a2e3844cda0f71da7399377f70c5b2ecfed49b6c6b94a91c44b01e6"
+  },
+  {
+    "id": "linux-utility",
+    "name": "linux-utility.elf",
+    "format": "ELF",
+    "group": "linux",
+    "description": "A Linux console program with a small exported arithmetic function.",
+    "capabilities": [
+      "ELF entry point and sections",
+      "Imports and symbols",
+      "Capstone disassembly"
+    ],
+    "size": 15920,
+    "sha256": "5114f548cbc1cb94020e0f4d9e59e6e5cc099fd4d8b55fe51c0d8b838f69cf10"
+  },
+  {
+    "id": "signature-test",
+    "name": "signature-test.exe",
+    "format": "PE EXE",
+    "group": "signature",
+    "description": "A Windows console program containing one unique harmless RudraX marker.",
+    "capabilities": [
+      "YARA demonstration rule",
+      "Match provenance",
+      "Capstone disassembly"
+    ],
+    "size": 6744,
+    "sha256": "3bac85a9c88dbb2f7efcd496c6593f4efe18846bd94611bd5fe4e7c220c2794b"
+  },
+  {
+    "id": "network-indicators",
+    "name": "network-indicators.txt",
+    "format": "Text",
+    "group": "ioc",
+    "description": "Reserved IP addresses, example domains, and inert URLs.",
+    "capabilities": [
+      "IP, domain, and URL extraction",
+      "IOC provenance"
+    ],
+    "size": 212,
+    "sha256": "c1ae4ecfe09e041f1e549943568c77f387e148d5eb50bafc4c9bb77c2f5c1cd7"
+  },
+  {
+    "id": "incident-alpha",
+    "name": "incident-alpha.txt",
+    "format": "Text",
+    "group": "incident",
+    "description": "Fictional incident notes with shared and Alpha-only example indicators.",
+    "capabilities": [
+      "Shared and unique IOCs",
+      "Evidence-grounded reports"
+    ],
+    "size": 258,
+    "sha256": "3b81b6dbf1d0fff180875f88ccc852ddc8e9f16f5d03c167919e9ab53b0d6c39"
+  },
+  {
+    "id": "incident-beta",
+    "name": "incident-beta.txt",
+    "format": "Text",
+    "group": "incident",
+    "description": "Fictional incident notes with shared and Beta-only example indicators.",
+    "capabilities": [
+      "Shared and unique IOCs",
+      "Evidence-grounded reports"
+    ],
+    "size": 253,
+    "sha256": "604c8f1c8b1f8c3a937ad3ea78ab7e5bb93ddc1fa99d38dd7fdbdf3aba543ba0"
+  }
+]

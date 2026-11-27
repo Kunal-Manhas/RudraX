@@ -129,6 +129,7 @@ def analyze_pe(path: str) -> dict:
                 "verified": False,
             }
         return {
+            "image_kind": "DLL" if pe.is_dll() else "EXE",
             "exports": exports,
             "certificate_table": signature,
             "packing_indicators": [

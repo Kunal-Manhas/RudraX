@@ -78,6 +78,7 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Implemented on feature branch** — Durable external provider attribution, Hybrid Analysis summary normalization and consent controls, Ghidra isolated headless worker, verified-source IOC correlation, and authenticated evidence and report presentation.
 - **Verified locally** — Ghidra 12.1.3 and Java 21 processed a harmless compiled fixture through the isolated worker. The additive migration passed on disposable PostgreSQL 16. Mocked Hybrid Analysis tests cover denial, deduplication, polling, and partial evidence without a numeric behavior score.
 - **Pending** — Confirm Hybrid Analysis submission and report permissions, free eligibility, and retention terms. Obtain explicit approval for an external harmless-fixture submission. The cloud demo keeps both new providers disabled. [Phase 6 implementation summary](PHASE6_IMPLEMENTATION_SUMMARY.md)
+- **Ready for release review** — Nine new harmless fixtures extend the academic demo. Local verification covers exact approvals, passive PE/DLL/ELF findings, IOC correlation, report exports, and the constrained catalog benchmark. Hosted advanced parsing stays off until the existing Render runtime is validated. [Demo fixtures guide](DEMO_FIXTURES_GUIDE.md) · [Release runbook](docs/deployment/phase6-release.md)
 
 ## Production readiness follow-up
 

@@ -11,6 +11,7 @@ export default function AdvancedStatic({ result }) {
       "Advanced evidence is unavailable." : result.status === "partial" ?
         "Some advanced evidence is unavailable." : "Passive inspection completed."}</p>
     {result.format && <p>{result.format} · {result.architecture} · {result.bits}-bit</p>}
+    {result.entry_point && <p>Entry point <code>{result.entry_point}</code></p>}
     <ul>{Object.entries(result.components || {}).map(([key, component]) => (
       <li key={key}>{Object.hasOwn(names, key) ? names[key] : key} · {component.status}</li>
     ))}</ul>
@@ -24,7 +25,10 @@ export default function AdvancedStatic({ result }) {
     </details>}
     {yara && <details><summary>YARA matches ({yara.matches.length})</summary>
       <p>Rule set {yara.ruleset}. Review matches in context.</p>
-      <ul>{yara.matches.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+      <ul>{yara.matches.map((rule) => <li key={rule}>{rule}
+        {Object.hasOwn(yara.demonstration || {}, rule) &&
+          <p>Demonstration signature from {yara.demo_ruleset}. {yara.demonstration[rule]}</p>}
+      </li>)}</ul>
     </details>}
     {result.format && <p className="workspace-muted">Evidence is limited to sampled code and available symbols. Decompilation is unavailable in this engine.</p>}
   </section>;

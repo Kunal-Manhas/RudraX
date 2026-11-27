@@ -27,3 +27,7 @@ The [RudraX frontend](https://rudrax-indol.vercel.app) runs on Vercel Hobby. The
 | Gemini submission through stored report | 1.94 seconds, 320 tokens total |
 | VirusTotal fixture lookup | 0.78 seconds |
 | Render peak sampled memory | 109.4 MiB |
+
+## Phase 6 release candidate
+
+The local Phase 6 development branch includes the expanded harmless fixture library, optional lightweight static evidence, and existing provider safeguards. The hosted Phase 5 results above remain the live release record. [Fixture findings and presentation guide](DEMO_FIXTURES_GUIDE.md) · [Phase 6C verification](PHASE6C_IMPLEMENTATION_SUMMARY.md) · [Release runbook](docs/deployment/phase6-release.md)

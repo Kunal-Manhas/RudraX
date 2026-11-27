@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.models.sample import Sample
 from backend.app.services.cloud_jobs import latest_cloud_analysis, lock_admission, queue_static
-from backend.app.services.demo_fixtures import FIXTURE_NAMES
+from backend.app.services.demo_fixtures import FIXTURE_NAMES, LIBRARY_HASHES
 
 
 CHUNK_SIZE = 1024 * 1024  # 1 MB
@@ -241,12 +241,17 @@ def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
 
     sha256 = hashlib.sha256(payload).hexdigest()
     original_name = FIXTURE_NAMES.get(sha256)
-    private_format = None
-    if settings.cloud_upload_mode == "private" and not original_name:
+    validated_format = None
+    library = LIBRARY_HASHES.get(sha256)
+    if library:
+        stored_name = library["name"]
+        if library["format"] != "Text":
+            validated_format = inspect_layout(payload).format
+    elif settings.cloud_upload_mode == "private" and not original_name:
         if not settings.private_upload_allowed() or not private_parser_ready():
             raise PrivateIntakeUnavailable
-        private_format = inspect_layout(payload).format
-        stored_name = PRIVATE_FORMATS[private_format]
+        validated_format = inspect_layout(payload).format
+        stored_name = PRIVATE_FORMATS[validated_format]
     else:
         adapter = selected_dynamic_adapter()
         approved = adapter.fixture_approved(payload, sha256) if adapter else fixture_approved(payload, sha256)
@@ -271,9 +276,9 @@ def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
         raise DuplicateSampleError(existing)
 
     file_type, mime_type = detect_file_type(payload[:SNIFF_SIZE])
-    if private_format:
-        file_type = private_format
-        mime_type = "application/vnd.microsoft.portable-executable" if private_format == "PE" else "application/x-elf"
+    if validated_format:
+        file_type = validated_format
+        mime_type = "application/vnd.microsoft.portable-executable" if file_type == "PE" else "application/x-elf"
     sample = Sample(
         filename=stored_name,
         workspace_digest=db.info["workspace_digest"], size=len(payload), md5=hashlib.md5(payload).hexdigest(),

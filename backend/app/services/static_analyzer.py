@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from base64 import b64decode, b64encode
+from binascii import Error
 import hashlib
 import json
 import math
@@ -113,6 +115,20 @@ def calculate_hashes(path: Path) -> dict[str, str]:
     }
 
 
+def count_base64_strings(strings: list[str]) -> int:
+    count = 0
+    for value in strings:
+        if not (24 <= len(value) <= 256 and value.endswith("=")):
+            continue
+        try:
+            decoded = b64decode(value, validate=True)
+        except Error:
+            continue
+        if len(decoded) >= 16 and all(32 <= byte <= 126 for byte in decoded) and b64encode(decoded).decode() == value:
+            count += 1
+    return count
+
+
 def is_pe_file(path: Path) -> bool:
     """
     Safely determine whether a file is a PE executable.
@@ -196,6 +212,7 @@ def analyze_file(
         "strings": {
             "count": len(strings),
             "values": strings,
+            "base64_candidates": count_base64_strings(strings),
             **({"byte_budget": string_budget} if string_budget is not None else {}),
         },
         "iocs": iocs,

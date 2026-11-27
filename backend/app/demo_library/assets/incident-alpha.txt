@@ -1,0 +1,5 @@
+Simulated incident record Alpha. These are fictional investigation notes.
+Shared checkpoint: https://relay.example.test/check-in
+Shared documentation address: 192.0.2.61
+Alpha-only documentation address: 198.51.100.61
+Alpha-only hostname: alpha.example.test

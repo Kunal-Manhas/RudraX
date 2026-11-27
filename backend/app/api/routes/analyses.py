@@ -11,6 +11,7 @@ from backend.app.db.session import get_db
 from backend.app.models.analysis import Analysis
 from backend.app.models.cloud import CloudJob
 from backend.app.services.cloud_jobs import latest_cloud_analysis
+from backend.app.services.demo_fixtures import FIXTURE_NAMES
 from backend.app.services.ghidra_analyzer import ghidra_availability, read_ghidra_evidence
 from backend.app.services.static_results import load_static_result
 from backend.app.models.sample import Sample
@@ -510,11 +511,14 @@ def get_static_analysis(
         )
 
     result = load_static_result(analysis, Path(settings.result_storage_path).resolve())
+    hashes = result.get("hashes")
+    digest = hashes.get("sha256") if isinstance(hashes, dict) else None
 
     return {
         "analysis_id": analysis.id,
         "status": analysis.status,
         "result": result,
+        "synthetic_demo_available": isinstance(digest, str) and digest in FIXTURE_NAMES,
     }
 
 

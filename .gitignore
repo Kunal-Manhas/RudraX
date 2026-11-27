@@ -35,11 +35,20 @@ storage/samples/*
 storage/quarantine/*
 *.exe
 *.dll
+*.elf
 *.bin
 *.msi
 *.scr
 *.sys
 *.iso
+
+# Exact source-reproducible harmless demo files, verified by the fixture manifest.
+!/backend/app/demo_library/assets/hello-world.exe
+!/backend/app/demo_library/assets/encoded-config.exe
+!/backend/app/demo_library/assets/system-utility.exe
+!/backend/app/demo_library/assets/signature-test.exe
+!/backend/app/demo_library/assets/math-library.dll
+!/backend/app/demo_library/assets/linux-utility.elf
 
 # Sandbox artifacts
 storage/results/*

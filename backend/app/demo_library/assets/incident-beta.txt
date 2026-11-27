@@ -1,0 +1,5 @@
+Simulated incident record Beta. These are fictional investigation notes.
+Shared checkpoint: https://relay.example.test/check-in
+Shared documentation address: 192.0.2.61
+Beta-only documentation address: 203.0.113.62
+Beta-only hostname: beta.example.test

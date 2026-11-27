@@ -412,7 +412,7 @@ export default function Analysis() {
         await getRiskAssessment(id);
 
       if (!isCurrent()) return;
-      setResult(data.result);
+      setResult({ ...data.result, syntheticDemoAvailable: data.synthetic_demo_available !== false });
       setResultType("static");
       setRisk(riskData.risk);
 
@@ -3139,6 +3139,9 @@ export default function Analysis() {
             {data.strings?.count ??
               strings.length}
           </p>
+          {data.strings?.base64_candidates > 0 && (
+            <p>Printable Base64 candidates {data.strings.base64_candidates}. Review the extracted strings in context.</p>
+          )}
         </section>
 
         {renderHashes(data.hashes)}
@@ -3149,7 +3152,7 @@ export default function Analysis() {
 
         {data.pe && (
           <section>
-            <h2>PE Analysis</h2>
+            <h2>{data.pe.image_kind === "DLL" ? "PE DLL analysis" : "PE Analysis"}</h2>
 
             <pre>
               {JSON.stringify(
@@ -3290,8 +3293,8 @@ export default function Analysis() {
           </div>
           <div hidden={section !== "Dynamic evidence"}>
             {section === "Dynamic evidence" && (resultType === "dynamic" ? renderDynamicResult() : <div className="workspace-card">
-              <h3>Behavior observations</h3><p className="workspace-muted">Prepared behavior is available after static analysis of a built-in fixture. Synthetic and unverified observations are labeled N/A for behavior risk.</p>
-              {staticSource && <button type="button" disabled={startingAnalysis} onClick={loadDemoBehavior}>Load synthetic demo behavior</button>}
+              <h3>Behavior observations</h3><p className="workspace-muted">Prepared behavior is available for the original workstation and gateway notes. Synthetic and unverified observations have N/A for behavior risk.</p>
+              {staticSource && result?.syntheticDemoAvailable && <button type="button" disabled={startingAnalysis} onClick={loadDemoBehavior}>Load synthetic demo behavior</button>}
               {hasStaticResult && analysisId && cloudMode && <p className="workspace-muted">External sandbox controls are in Intelligence &amp; IOCs.</p>}
             </div>)}
           </div>

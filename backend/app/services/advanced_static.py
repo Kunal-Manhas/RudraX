@@ -12,9 +12,11 @@ from backend.app.services.executable_layout import ExecutableLayout, inspect_lay
 
 COMPONENTS = {"capstone": ("capstone", "5.0.9"), "lief": ("lief", "1.0.0"), "yara": ("yara-python", "4.5.4")}
 RULESET = "rudrax_v1"
-RULES = Path(__file__).resolve().with_name("signatures") / (RULESET + ".yar")
+DEMO_RULESET = "rudrax_demo_v1"
+RULE_DIRECTORY = Path(__file__).resolve().with_name("signatures")
 RULE_NAMES = {
     "Rudrax_Harmless_Validation_Marker", "Rudrax_PE_Process_API_Strings", "Rudrax_ELF_Process_Introspection_Strings",
+    "Rudrax_Demo_Console_Marker",
 }
 ELF_APIS = {"ptrace": "process_introspection", "process_vm_writev": "process_manipulation",
             "mprotect": "memory_permissions", "dlopen": "dynamic_loading"}
@@ -30,7 +32,8 @@ def _component(name: str):
 
 
 def _rules(yara):
-    return yara.compile(filepath=str(RULES), includes=False, error_on_warning=True)
+    return yara.compile(filepaths={name: str(RULE_DIRECTORY / (name + ".yar")) for name in (RULESET, DEMO_RULESET)},
+                        includes=False, error_on_warning=True)
 
 
 def component_readiness(names: list[str]) -> dict:
@@ -95,12 +98,19 @@ def _structure(lief, path: str, layout: ExecutableLayout) -> dict:
             "api_indicators": [{"name": name, "capability": ELF_APIS[name]} for name in imports if name in ELF_APIS]}
 
 
+def _signatures(yara, data: bytes) -> dict:
+    matches = [match for match in _rules(yara).match(data=data, timeout=1) if match.rule in RULE_NAMES]
+    demo = {match.rule: match.meta["description"] for match in matches if match.namespace == DEMO_RULESET}
+    return {"ruleset": RULESET, "demo_ruleset": DEMO_RULESET, "matches": sorted({match.rule for match in matches}),
+            "demonstration": demo}
+
+
 def inspect_executable(path: str, metadata: dict) -> dict:
     data = Path(path).read_bytes()
     layout = inspect_layout(data)
     result = {
         "schema_version": 1, "source": "lightweight_advanced_static", "execution": "passive",
-        "format": layout.format, "architecture": layout.architecture, "bits": layout.bits,
+        "format": layout.format, "architecture": layout.architecture, "bits": layout.bits, "entry_point": hex(layout.entry),
         "components": {}, "evidence": {},
         "limitations": ["bounded_file_windows", "available_symbols_only", "no_decompilation", "matches_require_review"],
     }
@@ -116,9 +126,7 @@ def inspect_executable(path: str, metadata: dict) -> dict:
             elif name == "lief":
                 value = _structure(module, path, layout)
             else:
-                value = {"ruleset": RULESET, "matches": sorted(
-                    {match.rule for match in _rules(module).match(data=data, timeout=1) if match.rule in RULE_NAMES}
-                )}
+                value = _signatures(module, data)
         except Exception:
             result["components"][name] = {"status": "failed"}
             continue

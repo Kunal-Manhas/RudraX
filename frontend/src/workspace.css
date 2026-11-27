@@ -90,6 +90,10 @@ body:has(.workspace-shell) { margin: 0; background: #090D14; }
 .workspace-fixtures { border: 1px solid var(--workspace-line); }
 .workspace-fixtures h3, .workspace-sample h3 { margin: 0 !important; font-size: 14px; }
 .workspace-fixtures button { margin: 3px 5px 2px 0; }
+.workspace-fixture-group { border-top: 1px solid var(--workspace-line); padding: 10px 0; }
+.workspace-fixture-group summary { cursor: pointer; font-weight: 650; }
+.workspace-fixture-group ul { padding-left: 0; margin: 8px 0 0; list-style: none; }
+.workspace-fixture-group li { padding: 9px 0; overflow-wrap: anywhere; }
 .workspace-shell .workspace-fixtures button, .workspace-shell .workspace-actions button:not(.workspace-primary), .workspace-shell .workspace-card button:not(.workspace-primary):not(.workspace-link):not(.workspace-quiet-button) { border: 1px solid #466170; border-radius: 6px; background: #203542; color: var(--workspace-text); padding: 6px 10px; font-family: inherit; }
 .workspace-selection { overflow-wrap: anywhere; color: var(--workspace-text); margin: 0 0 8px; }
 .workspace-selection span { color: var(--workspace-muted); }

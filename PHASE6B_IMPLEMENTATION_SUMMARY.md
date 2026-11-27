@@ -2,7 +2,7 @@
 
 ## Checkpoint and deployment status
 
-Phase 6 is preserved on `feature/phase6-advanced-analysis` at local checkpoint `27f1b5ef5af004c88741093821e4576da13ae405`. The 33 reviewed paths passed 94 backend tests, 16 frontend tests, and both Vite production builds before commit. Phase 6B remains unstaged on that branch. The Phase 5 hosted release, its database, main, and TriNetra were unchanged. Additional service cost was ₹0.
+Phase 6 is preserved on `feature/phase6-advanced-analysis` at local checkpoint `27f1b5ef5af004c88741093821e4576da13ae405`. The 33 reviewed paths passed 94 backend tests, 16 frontend tests, and both Vite production builds before commit. Phase 6C subsequently preserved Phase 6B in local checkpoint `0ce40b4d6f373ce6cb3b3129d69d2caf73b79865`. The Phase 5 hosted release, its database, main, and TriNetra were unchanged. Additional service cost was ₹0. [Phase 6C implementation summary](PHASE6C_IMPLEMENTATION_SUMMARY.md)
 
 | Checkpoint | Result |
 | --- | --- |

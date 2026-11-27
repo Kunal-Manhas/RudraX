@@ -14,6 +14,7 @@ from backend.app.models.analysis import Analysis
 from backend.app.models.ioc import IOC
 from backend.app.models.sample import Sample
 from backend.app.schemas.investigation_report import AISelection, ReportDocument, ReportSection, SECTIONS, VERSION
+from backend.app.services.demo_fixtures import LIBRARY_HASHES
 from backend.app.services.ghidra_analyzer import read_ghidra_evidence
 from backend.app.services.import_classifier import API_LOOKUP
 from backend.app.services.static_results import load_static_result
@@ -140,6 +141,12 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
     byte_size = number(sample.size, 100 * 1024 * 1024)
     fact("sample", "Sample overview", {"type": kind, "size": byte_size},
          f"Detected type: {kind}. Size: {byte_size if byte_size is not None else 'unavailable'} bytes.", "preserve")
+    fixture = LIBRARY_HASHES.get(sample.sha256)
+    if fixture:
+        incident = fixture["group"] == "incident"
+        description = ("Fictional incident context. Indicators were extracted from the supplied teaching notes."
+                       if incident else "Source-reviewed harmless teaching fixture. Findings were extracted by the pipeline.")
+        fact("demo_fixture", "Sample overview", {"simulated_incident": incident}, description, "review")
     arch = pe.get("architecture")
     if arch in ("x86", "x64", "arm", "arm64"):
         fact("pe_architecture", "Sample overview", arch, f"PE architecture: {arch}.", "review")
@@ -182,6 +189,9 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
     if string_count is not None:
         fact("string_count", "Static analysis", string_count,
              f"Extracted strings: {string_count}. Raw strings are omitted.", "review")
+    if base64_count := number(mapping(static.get("strings")).get("base64_candidates"), 10**7):
+        fact("base64_candidates", "Static analysis", base64_count,
+             f"Printable Base64 candidates: {base64_count}. These are encoding observations.", "review")
     if counts := ghidra_counts(db, sample):
         fact("ghidra_static", "Static analysis", counts,
              "Ghidra passive static evidence (bounded): "
@@ -202,6 +212,9 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
              f"Decoded instructions: {findings['instruction_count'] if findings['instruction_count'] is not None else 'N/A'}. "
              f"Signature matches: {findings['signature_count'] if findings['signature_count'] is not None else 'N/A'}. "
              "Review matches in context.", "review")
+        if "Rudrax_Demo_Console_Marker" in items(yara.get("matches"))[:16]:
+            fact("demo_signature", "Static analysis", True,
+                 "YARA demonstration signature matched the harmless RudraX marker.", "review")
 
     risk = calculate_risk(static)
     score = number(risk.get("score"), 100)

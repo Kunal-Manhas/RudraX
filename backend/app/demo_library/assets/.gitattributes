@@ -1,0 +1,4 @@
+*.txt text eol=lf
+*.exe binary
+*.dll binary
+*.elf binary

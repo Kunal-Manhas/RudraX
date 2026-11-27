@@ -1,0 +1,7 @@
+Harmless demonstration notes. The endpoints below are reserved examples.
+192.0.2.10
+198.51.100.20
+203.0.113.30
+collector.example.test
+https://updates.example.test/manifest
+http://example.org/documentation/status
