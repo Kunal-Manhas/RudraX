@@ -57,15 +57,9 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 
 ## Phase 5 — Authorized free-tier deployment
 
-- **Verified locally** — RudraX branding, existing fixture workflow, exports and responsive layouts. A single authorized VirusTotal fixture hash lookup returned unknown reputation.
-- **Pending** — Replace the invalid Gemini key if live AI reports are needed. Hybrid Analysis is optional and unavailable. Confirm the Neon target and hosting access to complete the deterministic hosted release.
-
-- **Prepared** — Offline credential readiness, provider and approval checklist, local evaluator materials, and a separate Singapore Render service in the deployment blueprint.
-- **Verified locally** — 63 backend and 13 frontend tests, both builds, live dependency advisory audits, PostgreSQL migration consistency, and the Chrome fixture demonstration.
-- **Pending** — Replacement Neon and Hybrid Analysis credentials, official Hybrid Analysis contract and account permissions, and explicit provider and hosted deployment approvals.
-
-- Provision only approved free-tier resources. Run the migration using a dedicated database and a verified TLS connection.
-- Validate exact-origin CORS, authentication and isolation, latency and memory, allowance usage and cost, and deterministic reporting on the hosted service. Follow the [deployment checklist](docs/deployment/phase5-checklist.md).
+- **Deployed** — [Vercel Hobby frontend](https://rudrax-indol.vercel.app) and [Render Free backend](https://rudrax-backend.onrender.com/health) with Neon PostgreSQL 16 at `1e9d7b86c420`.
+- **Verified** — Hosted fixture analysis, workspace isolation, exact CORS, shared IOC correlation, synthetic N/A, Gemini report grounding and quota fallback, VirusTotal unknown reputation, and Chrome JSON, HTML, and PDF exports. Local regression verification passed 82 backend and 14 frontend tests.
+- **Known limits** — The hosted app is an invited academic demo on free plans. Hybrid Analysis, other external sandboxes, and real malware execution are disabled. See the [project summary](FINAL_PROJECT_SUMMARY.md) for measured results.
 
 ## Phase 4 — Investigation interface refinement
 

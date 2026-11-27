@@ -10,7 +10,7 @@ An extensible cybersecurity platform designed to automate the analysis of suspic
 
 ## Release status
 
-The local evaluator workflow is verified. The first hosted release is configured for deterministic reporting while Google rejects the current Gemini key. Render and Vercel URLs will be recorded after hosted verification. [Deployment checklist](docs/deployment/phase5-checklist.md)
+RudraX is live as an access-controlled academic demo. The React frontend runs on Vercel Hobby and the FastAPI backend runs on Render Free in Singapore with Neon PostgreSQL. Invited evaluators enter the demo bearer at runtime. The hosted fixture walkthrough verified static analysis, IOC correlation, synthetic behavior, reports, and exports. [Live demo](https://rudrax-indol.vercel.app) · [API liveness](https://rudrax-backend.onrender.com/health) · [Project summary](FINAL_PROJECT_SUMMARY.md)
 
 ## Operating profiles
 
@@ -19,19 +19,19 @@ The local evaluator workflow is verified. The first hosted release is configured
 | Local | FastAPI and a separate Redis worker. Python static analysis, optional headless Ghidra, and the synthetic Docker workflow. | PostgreSQL metadata and local sample and evidence files. |
 | Cloud demo | React and Tailwind on Vercel, FastAPI on a single Render web service, and PostgreSQL on Neon. One passive Python job runs at a time. | PostgreSQL job state and normalized results. Job payloads are cleared after terminal processing. |
 
-Both profiles preserve static scoring, same-sample comparisons, cross-sample IOC correlation, and explicit read-only VirusTotal enrichment when enabled. Real malware execution remains disabled. Public Triage integration is available behind consent and fixture approval gates and has been verified with mocks. Phase 3 adds deterministic and consent-gated Gemini and OpenAI investigation reports with JSON and printable HTML exports. Provider integrations have been tested with mocks. Live Triage and AI validation remain pending.
+Both profiles preserve static scoring, same-sample comparisons, cross-sample IOC correlation, and explicit read-only VirusTotal enrichment when enabled. The hosted fixture test verified VirusTotal unknown-result handling, consent-gated Gemini reporting, and deterministic quota fallback. JSON and printable HTML exports are available for both report sources. Real malware execution and external sandbox submissions remain disabled in the hosted demo.
 
 Use the [local verification guide](docs/deployment/development.md) or the [cloud deployment template and hosting limits](docs/deployment/production.md).
 
 The investigation workspace shows actual job status, static risk distribution, provider availability, recent runs, and persisted IOCs. In **New analysis**, select `workstation-notes.txt` and upload it, then start static analysis. In **Dynamic evidence**, load the prepared synthetic telemetry and confirm its behavior risk is N/A. Upload `gateway-notes.txt` for cross-sample correlation. In **Reports**, generate the deterministic report and export JSON, printable HTML, or PDF through the browser.
 
-The hosted demo requires a shared demo token and a separate browser-held workspace key. It accepts built-in fixtures and exact operator-approved digests. Raw job payloads are cleared on terminal processing. Keep confidential files in an authorized local workspace.
+The hosted demo requires a shared demo token and a separate browser-held workspace key. It accepts bounded plain-text intake, including the built-in fixtures. Binary executable fixtures are disabled for this deployment. Raw job payloads are cleared on terminal processing. Keep confidential files in an authorized local workspace.
 
 See the [investigation reporting guide](docs/deployment/reporting.md) and the [Phase 5 deployment checklist](docs/deployment/phase5-checklist.md).
 
 For evaluation, see the [college submission report](docs/submission/project-report.md) and the [demo and viva guide](docs/submission/demo-and-viva.md). Operators can use the [Phase 5 credential and provider guide](docs/deployment/phase5-providers.md).
 
-For the cloud release, follow the [Neon read-only preflight](docs/deployment/neon-preflight.md) and [Phase 5 checklist](docs/deployment/phase5-checklist.md). The local demo works with deterministic reports while the optional Gemini integration remains under verification.
+For a future deployment, use the [Neon read-only preflight](docs/deployment/neon-preflight.md) and [Phase 5 checklist](docs/deployment/phase5-checklist.md).
 
 ## Project Overview
 

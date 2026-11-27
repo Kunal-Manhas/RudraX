@@ -1,6 +1,6 @@
 # Project context
 
-RudraX is a defensive investigation workspace for suspicious files. The intended product brings sample intake, static and reverse-engineering evidence, threat intelligence, isolated behavior evidence, correlation, and explainable reports into a single workflow. AI assistance and observed malware telemetry are future capabilities.
+RudraX is a defensive investigation workspace for suspicious files. The hosted academic demo combines harmless sample intake, static analysis, threat intelligence, synthetic behavior, correlation, and explainable reports. It supports consent-gated Gemini interpretation. Observed malware telemetry remains outside the deployed demo.
 
 ## Phase 0 baseline
 
@@ -32,11 +32,19 @@ Each report is scoped to an analysis and a browser-held access key. PostgreSQL p
 
 Alembic revision 7a5d12bb9e30 was tested on disposable TLS-enabled PostgreSQL 16.15. Both provider envelopes were tested with mocks, and durable mocked generation, access isolation, reuse, and quota fallback were exercised against PostgreSQL. Live AI and Triage validation remain pending. See the [reporting guide](docs/deployment/reporting.md).
 
-## Phase 5 release preparation
+## Phase 5 hosted release
+
+The tested application source, `fd5de25957070e9010a1e3e0ea5958b003741663`, passed 82 backend and 14 frontend tests, both frontend production builds, dependency health checks, and live Python and npm advisory audits. The Render Free backend uses the Neon pool and accepts CORS only from the Vercel Hobby frontend. Both local builds and deployed JavaScript passed targeted secret scans. [Frontend](https://rudrax-indol.vercel.app) · [Backend liveness](https://rudrax-backend.onrender.com/health)
+
+The hosted runs verified workspace and report isolation, upload limits, static evidence and risk, IOC correlation, synthetic N/A, and report downloads. Warm upload, analysis, and evidence retrieval took 2.17 to 2.23 seconds through the API. Upload through the completed Chrome view took 5.87 seconds. Chrome verified both report sources and layouts at 1440, 820, and 390 CSS pixels. Render peak sampled memory was 109.4 MiB. A single live VirusTotal lookup returned unknown in 781 ms. Gemini 3.5 Flash-Lite returned a validated structured report in 1,938 ms with 269 input and 51 output tokens. Identical submissions reused the report and a later distinct request verified deterministic daily-quota fallback. See the [project summary](FINAL_PROJECT_SUMMARY.md).
+
+A confirmed Render idle wake reached the authenticated Chrome workspace in 27.62 seconds. The saved static analysis, structured report, and cached reputation persisted through the Render process wake. The release uses five Gemini requests per UTC day with automatic retries disabled.
+
+### Earlier Phase 5 verification
 
 The confirmed Singapore Neon role was rotated after an authenticated check found no other client sessions using it, no other databases owned by the role, and an empty application schema. The private direct and pooled URLs were saved outside OneDrive. Neon PostgreSQL 16.16 passed the hostname-verified TLS preflight, migration to `1e9d7b86c420`, repeat upgrade, schema consistency, and pooled TLS verification. The runtime, Alembic, and preflight use the shipped CA bundle when hostname verification is requested and no operator CA is set. The preflight checks client TLS because Neon terminates it at its proxy.
 
-The final release increment used one additional bounded request to `gemini-3.5-flash-lite`. The sanitized Google error was HTTP 400 `API_KEY_INVALID`. Headers arrived in 1,406 ms and the report reached its terminal state in 1,547 ms. No token count or AI result was available. RudraX retained an owner-scoped deterministic report and reused it on identical submission. Chrome verified the saved report and JSON, HTML, and PDF exports, fixture IOC correlation, and 1440, 820, and 390 pixel layouts. The final local run passed 79 backend and 14 frontend tests. The cloud profile and disposable PostgreSQL 16.15 verified migrations, workspace isolation, IOC persistence and application restart. Hosted verification is pending confirmation and access to the intended free accounts and rotated Neon credentials.
+The pre-deployment increment used one additional bounded request to `gemini-3.5-flash-lite`. The sanitized Google error was HTTP 400 `API_KEY_INVALID`. Headers arrived in 1,406 ms and the report reached its terminal state in 1,547 ms. RudraX retained an owner-scoped deterministic report and reused it on identical submission. Chrome verified the saved report and JSON, HTML, and PDF exports, fixture IOC correlation, and 1440, 820, and 390 pixel layouts. That local run passed 79 backend and 14 frontend tests. The cloud profile and disposable PostgreSQL 16.15 verified migrations, workspace isolation, IOC persistence and application restart.
 
 One authorized free-tier Gemini request targeted `gemini-3.5-flash-lite` and sent only typed facts from a built-in harmless fixture. The request returned HTTP 400 in 1,344 ms measured from submission to terminal status. It returned no usable token usage or generated JSON. The deterministic report persisted and a duplicate request reused it without contacting Google. Chrome loaded the actual saved fallback and verified JSON, HTML, and PDF exports plus cross-sample IOC correlation at 1440, 820, and 390 pixels. The cloud access screen now requires capabilities JSON and distinguishes cold starts from rejected credentials. Disposable PostgreSQL 16.15 reverified the migration chain, cloud startup, persistence and access isolation. The final increment passed 76 backend tests, 14 frontend tests, both frontend builds, the isolated cloud dependency build and production import, dependency health checks, and live PyPI/npm audits. Both frontend bundles, release candidates, and reachable Git history passed the targeted secret scan. No Neon connection or cloud deployment occurred.
 
