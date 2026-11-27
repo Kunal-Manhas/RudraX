@@ -44,6 +44,13 @@ export function makeApiFetch(apiOrigin, getToken, getWorkspace = () => null) {
 
 export const apiFetch = makeApiFetch(origin, () => accessToken, getWorkspaceKey);
 
+export async function checkCloudAccess(response) {
+  if (response.status === 401 || response.status === 403) return "denied";
+  if (!response.ok) return "unavailable";
+  const data = await response.json().catch(() => null);
+  return data?.profile === "cloud" && data.providers?.static?.provider === "python" ? "ready" : "unavailable";
+}
+
 export async function workspaceRequest(path, options) {
   const response = await apiFetch(API_BASE + path, options);
   const data = await response.json().catch(() => ({}));

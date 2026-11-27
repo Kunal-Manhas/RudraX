@@ -65,6 +65,8 @@ export default function AnalysisProviders({ analysisId }) {
       <h2>Optional analysis stages</h2>
       <p>VirusTotal hash reputation: {reputation?.status || "Loading"}</p>
       {reputation?.error_code && <p>{reputation.error_code.replaceAll("_", " ")}</p>}
+      {reputation?.status === "unknown" && <p>No VirusTotal report exists for this hash. Reputation is unknown.</p>}
+      {["failed", "unavailable"].includes(reputation?.status) && <p>Reputation evidence is unavailable.</p>}
       {reputation?.status === "completed" && (
         <p>
           Malicious detections: {reputation.reputation?.last_analysis_stats?.malicious ?? "N/A"}

@@ -1,6 +1,7 @@
 services:
   - type: web
-    name: malware-analysis-demo
+    name: malware-analysis-backend
+    region: singapore
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements-cloud.txt

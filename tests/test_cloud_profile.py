@@ -237,18 +237,19 @@ def test_worker_retries_and_recovers_interrupted_claim(cloud, test_db):
     assert test_db.get(Analysis, job_id).status == "failed"
 
 
-@pytest.mark.parametrize(("response", "code"), [(429, "rate_limited"), (None, "timeout")])
+@pytest.mark.parametrize(("response", "code"), [(401, "authentication_failed"), (403, "access_denied"), (429, "rate_limited"), (503, "unavailable"), (None, "timeout")])
 def test_threat_intel_normalizes_failures(monkeypatch, response, code):
     def request(*args, **kwargs):
         assert kwargs["allow_redirects"] is False
         if response is None:
             raise requests.Timeout
-        return SimpleNamespace(status_code=response)
+        return SimpleNamespace(status_code=response, close=lambda: None)
 
     monkeypatch.setattr(virustotal.requests, "get", request)
     with pytest.raises(ProviderError) as caught:
         virustotal.get_ioc_report("domains", "example.test")
-    assert caught.value.code == code and caught.value.retryable
+    assert caught.value.code == code
+    assert caught.value.retryable == (response not in {401, 403})
 
 
 def test_local_upload_and_redis_dispatch_still_use_existing_contract(client, tmp_path, monkeypatch):

@@ -2,13 +2,13 @@ import re
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "Malware Analysis Platform"
+    app_name: str = "RudraX"
     app_env: str = "development"
     debug: bool = True
 
@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     ollama_model: str = ""
 
     gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_.-]+$|^$")
     openai_api_key: SecretStr = SecretStr("")
     ai_reporting_enabled: bool = False
     ai_model: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9_.-]*$")
@@ -68,6 +69,11 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.upload_limit_bytes or (2 * 1024 * 1024 if self.profile == "cloud" else 100 * 1024 * 1024)
+
+    @field_validator("app_name")
+    @classmethod
+    def normalize_legacy_name(cls, value: str) -> str:
+        return "RudraX" if value == "Malware Analysis Platform" else value
 
     @model_validator(mode="after")
     def validate_profile(self):

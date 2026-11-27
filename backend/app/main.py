@@ -46,7 +46,7 @@ app = FastAPI(
     redoc_url=None if settings.profile == "cloud" else "/redoc",
     openapi_url=None if settings.profile == "cloud" else "/openapi.json",
     title=settings.app_name,
-    description="Automated malware analysis platform",
+    description="AI-Powered Malware Analysis & Threat Intelligence Platform",
     version="0.1.0",
 )
 

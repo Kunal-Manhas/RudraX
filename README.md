@@ -1,10 +1,16 @@
-# Malware Analysis Platform
+# RudraX — AI-Powered Malware Analysis & Threat Intelligence Platform
+
+**Detect. Dissect. Dominate.**
 
 > Automated AI-Assisted Malware Analysis & Threat Intelligence Platform
 
 An extensible cybersecurity platform designed to automate the analysis of suspicious files by combining threat intelligence, static analysis, reverse engineering, dynamic sandbox analysis, and AI-assisted behavioral analysis.
 
 ---
+
+## Release status
+
+The local evaluator workflow is verified. The first hosted release is configured for deterministic reporting while Google rejects the current Gemini key. Render and Vercel URLs will be recorded after hosted verification. [Deployment checklist](docs/deployment/phase5-checklist.md)
 
 ## Operating profiles
 
@@ -23,9 +29,13 @@ The hosted demo requires a shared demo token and a separate browser-held workspa
 
 See the [investigation reporting guide](docs/deployment/reporting.md) and the [Phase 5 deployment checklist](docs/deployment/phase5-checklist.md).
 
+For evaluation, see the [college submission report](docs/submission/project-report.md) and the [demo and viva guide](docs/submission/demo-and-viva.md). Operators can use the [Phase 5 credential and provider guide](docs/deployment/phase5-providers.md).
+
+For the cloud release, follow the [Neon read-only preflight](docs/deployment/neon-preflight.md) and [Phase 5 checklist](docs/deployment/phase5-checklist.md). The local demo works with deterministic reports while the optional Gemini integration remains under verification.
+
 ## Project Overview
 
-The Malware Analysis Platform accepts suspicious digital artifacts and orchestrates multiple analysis stages to build a unified understanding of their behavior.
+RudraX accepts suspicious digital artifacts and orchestrates multiple analysis stages to build a unified understanding of their behavior.
 
 The planned system will:
 

@@ -14,6 +14,8 @@ import {
   enrichAnalysisIOC,
 } from "../services/api";
 import Dashboard from "./Dashboard";
+import { PRODUCT_NAME, PRODUCT_TAGLINE } from "../brand";
+import rudraxLogo from "../assets/rudrax.svg";
 import FileUpload from "../components/FileUpload/FileUpload";
 import AnalysisProviders, { ExternalEvidence } from "../components/AnalysisProviders";
 import InvestigationReports from "../components/InvestigationReports";
@@ -1126,8 +1128,8 @@ export default function Analysis() {
 
         <div className="report-cover">
           <div className="report-brand-row">
-            <span className="report-brand-mark">MA</span>
-            <span className="report-brand-name">MALWARE ANALYSIS PLATFORM</span>
+            <img className="rudrax-report-mark" src={rudraxLogo} alt="" />
+            <span className="report-brand-name">{PRODUCT_NAME}</span>
             <span className="report-confidentiality">TECHNICAL ANALYSIS</span>
           </div>
 
@@ -1844,7 +1846,7 @@ export default function Analysis() {
         </div>
 
         <footer className="report-footer">
-          <span>Malware Analysis Platform</span>
+          <span>{PRODUCT_NAME}</span>
           <span>Evidence-led assessment · Report v{report.report_version || "1.0"}</span>
         </footer>
       </section>
@@ -3207,7 +3209,7 @@ export default function Analysis() {
     <div className="workspace-shell">
       <a className="workspace-skip" href="#workspace">Skip to workspace</a>
       <aside className="workspace-sidebar" aria-label="Workspace navigation">
-        <a href="#workspace" className="workspace-brand"><span aria-hidden="true">∴</span><strong>Malware Analysis<small>Platform</small></strong></a>
+        <a href="#workspace" className="workspace-brand"><img src={rudraxLogo} alt="" width="36" height="36" /><strong>{PRODUCT_NAME}<small>{PRODUCT_TAGLINE}</small></strong></a>
         <nav aria-label="Workspace">
           <a href="#workspace"><span aria-hidden="true">▦</span> Workspace</a>
           <a href="#new-analysis"><span aria-hidden="true">＋</span> New analysis</a>

@@ -1,10 +1,12 @@
+import { PRODUCT_NAME } from "../brand.js";
+
 function escapeHtml(value) {
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(value ?? "").replace(/[&<>"']/g, (char) => entities[char]);
 }
 
 export function reportJson(report) {
-  return JSON.stringify(report, null, 2) + "\n";
+  return JSON.stringify({ ...report, product: PRODUCT_NAME }, null, 2) + "\n";
 }
 
 export function printableReport(report) {
@@ -18,11 +20,11 @@ export function printableReport(report) {
   return "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">" +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">" +
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    "<title>Malware Analysis Platform | Investigation report</title>" +
+    "<title>RudraX | Investigation report</title>" +
     "<style>body{font:16px/1.5 system-ui,sans-serif;color:#182230;margin:2rem auto;padding:0 1.5rem;max-width:52rem}" +
-    "header{border-bottom:3px solid #385973}h2{font-size:1.15rem}li{overflow-wrap:anywhere}" +
+    "header{border-bottom:3px solid #F04444}h2{font-size:1.15rem}li{overflow-wrap:anywhere}" +
     "@media print{body{font-size:11pt;margin:0;padding:0}h2{break-after:avoid}li{break-inside:avoid}}</style>" +
-    "<header><h1>Malware Analysis Platform</h1><p>Investigation report · Schema " + render(report.schema_version) +
+    "<header><h1>RudraX</h1><p>Investigation report · Schema " + render(report.schema_version) +
     "</p><p>" + source + provider + "</p><p>Analyzed " + render(report.analysis_timestamp) +
     " · Generated " + render(report.generated_at) + "</p></header>" + sections + "</html>";
 }
@@ -35,7 +37,7 @@ export function downloadReport(report, format) {
   const href = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = href;
-  link.download = "investigation-report." + (html ? "html" : "json");
+  link.download = "rudrax-investigation-report." + (html ? "html" : "json");
   link.click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }

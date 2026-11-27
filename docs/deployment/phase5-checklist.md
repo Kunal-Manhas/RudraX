@@ -1,16 +1,25 @@
-# Phase 5 deployment checklist
+# RudraX Phase 5 deployment checklist
 
 Run this checklist only after deployment authorization. The Phase 4 verification used local services and mocks. No Vercel, Render, Neon, or provider account was provisioned or charged.
 
 ## Release gates
 
+See the [exact proposed checkpoint paths](phase5-release-files.md). The final local candidate passed 79 backend and 14 frontend tests, both production frontend builds, the cloud dependency install and app import, and live PyPI and npm advisory checks. The first hosted smoke test should use deterministic reports and disabled external providers.
+
 - The Phase 4 candidate passed live PyPI and npm audits after patching certifi, Vite, and source-map-js. Before public access, rerun `pip-audit` with the PyPI advisory service on the exact backend release environment and resolved cloud dependencies. Run `npm audit` against the official npm registry on the committed frontend lockfile. Confirm `python -m pip check`, `python -m pytest -q`, `npm --prefix frontend test`, both frontend production builds, and `git diff --check` on the release candidate.
 - Confirm current account terms, region, free allowances, and billing settings for Vercel Hobby, Render Free, and Neon Free. Keep paid options disabled. Use harmless demo fixtures and keep the shared demo token within the authorized audience.
 - Record the exact release commit and rollback plan. Back up any approved demo history before changing the schema. Prefer a forward fix after workspaces have admitted identical hashes. The Phase 4 downgrade restores global SHA-256 uniqueness and fails safely if duplicate hashes exist across workspaces.
 
+## Owner approval and free-tier availability
+
+- Complete the [credential and provider gates](phase5-providers.md) before any external provider activation. Confirm the repository remains private and secure approval for the exact branch and checkpoint before pushing.
+- Confirm workspace free hours and billing in Render before creating `malware-analysis-backend`. Singapore is a documented region. Render shares 750 Free instance-hours per workspace per month, idles after 15 minutes, and can charge for outbound bandwidth beyond the included amount. Verify shared headroom without changing `trinetra-backend-staging`. [Render free limits](https://render.com/docs/free) · [regions](https://render.com/docs/regions) · [acceptable use](https://render.com/acceptable-use)
+- Confirm account limits for private GitHub imports and the intended academic use on Vercel Hobby. Neon documents 100 CU-hours, 1 GB storage, and 5 GB public transfer per Free project, subject to account constraints. Check the existing Singapore project before migration. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Neon plans](https://neon.com/docs/introduction/plans)
+- The owner authorized these operations on the intended Free resources. Before executing, confirm the isolated Neon branch and role, the rotated direct and pooled endpoints, and access to the correct Render and Vercel accounts. Verify zero-cost settings in each account. Record measured costs and resource consumption after deployment.
+
 ## Database and backend
 
-1. Provision a dedicated Neon PostgreSQL database. Use a direct connection URL with the `postgresql+psycopg://` driver, `sslmode=verify-full`, and the provider's trusted CA chain. Put credentials in deployment secrets and process-scoped environment variables.
+1. Confirm the existing isolated Neon project, branch, and dedicated database. After approval, run the [read-only preflight](neon-preflight.md). Use a direct connection URL with the `postgresql+psycopg://` driver, `sslmode=verify-full`, and the provider's trusted CA chain. Put credentials in deployment secrets and process-scoped environment variables.
 2. Set `PROFILE=cloud`, `APP_ENV=production`, and `DEBUG=false`. Generate the shared bearer token with a secure random generator such as Python's `secrets.token_urlsafe(48)`. Set `CORS_ORIGINS` to a JSON array containing the exact Vercel HTTPS origin with no trailing slash.
 3. Leave `DEMO_APPROVED_SHA256=[]`, `THREAT_INTEL_PROVIDER=disabled`, `DYNAMIC_PROVIDER=disabled`, `TRIAGE_PUBLIC_SUBMISSIONS=false`, `AI_REPORTING_ENABLED=false`, and `AI_PROVIDER=disabled`. The built-in text fixtures work with these settings. Set `AI_ALLOW_PAID=false`. Review all other limits in [.env.cloud.example](../../.env.cloud.example).
 4. From the release checkout and a trusted migration environment with the direct Neon URL, run:
@@ -31,7 +40,13 @@ Run this checklist only after deployment authorization. The Phase 4 verification
 
 1. In Vercel, choose the Vite preset, project root `frontend`, and Node.js 24. Use `npm ci`, `npm run build`, and output `dist`. Set only `VITE_API_ORIGIN` to the final Render HTTPS origin. Credentials remain in backend secrets.
 2. Review the response headers in [vercel.json](../../frontend/vercel.json). Its content security policy permits the standard Render HTTPS domain. For a custom API domain, change `connect-src` to include that exact origin and rebuild. Add only explicitly approved frontend origins to backend CORS.
-3. Check the production bundle locally with the non-live placeholder `VITE_API_ORIGIN=https://backend.example.test` before substituting the actual deployment origin. Confirm that views and the release do not embed credentials.
+3. The current workspace uses same-page anchors, so refreshes load the Vite index and retain anchor navigation without a rewrite. The access screen treats cold-start HTML as unavailable and tells operators to retry.
+4. Check the production bundle locally with the non-live placeholder `VITE_API_ORIGIN=https://backend.example.test` before substituting the actual deployment origin. Confirm that views and the release do not embed credentials.
+
+## Dashboard handoff
+
+- Render Free. Connect `Kunal-Manhas/Malware_Analysis`, branch `main`, repository root. Use the existing [render.yaml](../../render.yaml) commands and `/health` probe. Set `DATABASE_URL` to the verified pooled Neon URL, `CLOUD_ACCESS_TOKEN` to a privately generated random value, and `CORS_ORIGINS` to the exact allocated Vercel HTTPS origin. Use the cloud and production profile. Leave all external providers disabled for the initial smoke test.
+- Vercel Hobby. Import the same repository and branch with project root `frontend`, Vite preset, Node 24, install `npm ci`, build `npm run build`, and output `dist`. Set `VITE_API_ORIGIN` to the actual Render HTTPS origin. The frontend URL is public and the RudraX API requires the demo token. Do not publish private variables or disable API authentication.
 
 ## Authorized hosted smoke test
 

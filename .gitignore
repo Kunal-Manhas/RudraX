@@ -67,6 +67,16 @@ desktop.ini
 *.temp
 *.swp
 
+# Local database dumps and private deployment config
+*.dump
+*.sql.gz
+/*.sql
+/.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+
 # Runtime malware-analysis storage
 storage/samples/
 storage/results/

@@ -52,5 +52,6 @@ def provider_availability() -> dict:
             "status": "available" if local or triage_available() else "unavailable",
             "evidence": "synthetic" if local else None,
         },
+        "hybrid_analysis": {"provider": "hybrid_analysis", "status": "unavailable"},
         "ai": {"provider": settings.ai_provider, "status": "available" if provider_configuration() else "unavailable"},
     }

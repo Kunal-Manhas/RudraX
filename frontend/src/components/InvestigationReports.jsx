@@ -7,6 +7,8 @@ const REASONS = {
   daily_quota: "The daily AI request quota was reached.",
   rate_limited: "The provider rate-limited the request.",
   provider_unavailable: "The selected provider is unavailable.",
+  model_unavailable: "The configured model was not available to the provider.",
+  request_rejected: "The provider rejected the request.",
   authentication_failed: "The provider rejected authentication.",
   invalid_response: "The model response did not pass evidence validation.",
   interrupted: "Generation was interrupted.",

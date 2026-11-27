@@ -6,7 +6,7 @@
 body {
   margin: 0;
   font-family: Arial, sans-serif;
-  background: #0b1120;
+  background: #090D14;
   color: #e5e7eb;
 }
 
@@ -110,7 +110,7 @@ button:disabled {
   overflow-x: auto;
   padding: 12px;
   border-radius: 6px;
-  background: #0b1120;
+  background: #090D14;
   color: #cbd5e1;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -323,7 +323,7 @@ button:disabled {
   padding: 12px 14px;
   border: 1px solid #2a354a;
   border-radius: 8px;
-  background: #0b1120;
+  background: #090D14;
 }
 
 .risk-ioc-item strong {
@@ -465,7 +465,7 @@ button:disabled {
   padding: 14px;
   border: 1px solid #273449;
   border-radius: 8px;
-  background: #0b1120;
+  background: #090D14;
 }
 
 .ioc-group h3 {
@@ -616,7 +616,7 @@ button:disabled {
   padding: 0 8px;
   border: 1px solid #334155;
   border-radius: 999px;
-  background: #0b1120;
+  background: #090D14;
   color: #93c5fd;
   font-size: 12px;
   font-weight: 700;
@@ -725,7 +725,7 @@ button:disabled {
   padding: 6px 9px;
   border: 1px solid #334155;
   border-radius: 6px;
-  background: #0b1120;
+  background: #090D14;
   color: #93c5fd;
   font-size: 12px;
   font-family: Consolas, "Courier New", monospace;
@@ -877,7 +877,7 @@ button:disabled {
   height: 27px;
   border: 1px solid #334155;
   border-radius: 50%;
-  background: #0b1120;
+  background: #090D14;
   color: #64748b;
   font-size: 11px;
 }
@@ -1137,7 +1137,7 @@ button:disabled {
   padding: 5px 8px;
   border: 1px solid #334155;
   border-radius: 5px;
-  background: #0b1120;
+  background: #090D14;
   color: #cbd5e1;
   font-size: 11px;
 }
@@ -1438,7 +1438,7 @@ button:disabled {
   padding: 14px;
   border: 1px solid #273449;
   border-radius: 9px;
-  background: #0b1120;
+  background: #090D14;
 }
 
 .comparison-sample-card {

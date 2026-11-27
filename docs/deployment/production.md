@@ -1,4 +1,4 @@
-# Lightweight cloud demo
+# RudraX lightweight cloud demo
 
 This profile is for a small, access-controlled academic demonstration. Use sanitized demonstration files and indicators. Run the local profile for advanced Ghidra analysis and synthetic Docker testing.
 
@@ -21,6 +21,8 @@ Render prohibits hosting or transmitting malicious software. This configuration 
 - Neon Free offers a bounded PostgreSQL allocation and compute that can suspend while idle. Check the current storage and compute allowances for the selected project. Use encrypted connections with hostname verification. [Neon plans](https://neon.com/docs/introduction/plans) · [Secure connections](https://neon.com/docs/connect/connect-securely)
 - VirusTotal's public API is restricted to noncommercial usage, 4 requests per minute and 500 per day. Enable it only for explicit indicator lookups. The app caches successful IOC lookups for 24 hours and distinguishes timeout, rate limit, and unavailable responses. [VirusTotal API limits](https://docs.virustotal.com/reference/public-vs-premium-api)
 
+Use the [Phase 5 credential and provider guide](phase5-providers.md) for secret rotation, configuration checks, and provider approval. The closed harmless-fixture demo is the deployment target. Confirm workspace allowance, billing, and current provider terms before hosted activation.
+
 ## Configuration
 
 - Use `.env.cloud.example` as the backend variable checklist. Set `PROFILE=cloud`, `DEBUG=false`, the PostgreSQL URL with `sslmode=verify-full`, a random URL-safe `CLOUD_ACCESS_TOKEN` of 32 to 128 characters, and exact HTTPS origins in the `CORS_ORIGINS` JSON array. Use a trusted CA for the selected database. A local test used an ephemeral self-signed certificate and TLS-required mode.
@@ -29,6 +31,8 @@ Render prohibits hosting or transmitting malicious software. This configuration 
 - The server accepts the built-in harmless text fixtures and exact operator-approved digests. Leave `DEMO_APPROVED_SHA256=[]` for a built-in-only demo with external integrations disabled. Defaults allow 2 MiB per upload, one in-progress upload, eight active jobs, 100 admitted jobs including history, and 120 authenticated API requests per minute per instance. Configured uploads cannot exceed 4 MiB. A job has two attempts and a 25-second child timeout by default. Static strings are limited to 128 KiB of extracted bytes and serialized evidence to 1 MiB per job. Capacity rejects new uploads once full. Size and history limits are intended to bound demo database and memory use.
 
 ## Startup and migrations
+
+Use the direct endpoint for [approved Neon preflight and migrations](neon-preflight.md). Choose a pooled URL for the Render runtime if the account supports it, and verify that path during hosted startup. Keep AI off in the initial release while the request rejection is investigated.
 
 Apply migrations from a trusted administrative environment after provisioning an authorized demo database. Set the process-scoped backend settings and use the direct database URL. A production deploy does not run migrations automatically.
 

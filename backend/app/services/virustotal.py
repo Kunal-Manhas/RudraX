@@ -5,6 +5,7 @@ import base64
 import ipaddress
 import json
 import re
+from time import monotonic
 
 from urllib.parse import quote, urlparse
 
@@ -46,6 +47,7 @@ def _request_report(endpoint: str, value: str) -> dict:
     """
 
     headers = _get_headers()
+    deadline = monotonic() + settings.virustotal_timeout_seconds
 
     try:
         response = requests.get(
@@ -66,63 +68,72 @@ def _request_report(endpoint: str, value: str) -> dict:
             "Could not connect to VirusTotal.", code="unavailable", retryable=True
         ) from exc
 
-    if response.status_code == 404:
-        return {
-            "not_found": True,
-            "value": value,
-        }
-
-    if response.status_code == 400:
-        raise VirusTotalError(
-            "VirusTotal rejected the indicator. "
-            "Check its format."
-        )
-
-    if response.status_code == 401:
-        raise VirusTotalError(
-            "VirusTotal API key was rejected."
-        )
-
-    if response.status_code == 403:
-        raise VirusTotalError(
-            "VirusTotal denied the request. "
-            "Check your API access and quota."
-        )
-
-    if response.status_code == 429:
-        raise VirusTotalError(
-            "VirusTotal rate limit reached. "
-            "Try again later.", code="rate_limited", retryable=True
-        )
-
-    if not 200 <= response.status_code < 300:
-        raise VirusTotalError(
-            f"VirusTotal returned HTTP "
-            f"{response.status_code}."
-        )
-
     try:
-        with response:
+        if response.status_code == 404:
+            return {
+                "not_found": True,
+                "value": value,
+            }
+
+        if response.status_code == 400:
+            raise VirusTotalError(
+                "VirusTotal rejected the indicator. "
+                "Check its format."
+            )
+
+        if response.status_code == 401:
+            raise VirusTotalError(
+                "VirusTotal API key was rejected.", code="authentication_failed"
+            )
+
+        if response.status_code == 403:
+            raise VirusTotalError(
+                "VirusTotal denied the request. "
+                "Check your API access and quota.", code="access_denied"
+            )
+
+        if response.status_code == 429:
+            raise VirusTotalError(
+                "VirusTotal rate limit reached. "
+                "Try again later.", code="rate_limited", retryable=True
+            )
+
+        if response.status_code >= 500:
+            raise VirusTotalError("VirusTotal is unavailable.", code="unavailable", retryable=True)
+
+        if not 200 <= response.status_code < 300:
+            raise VirusTotalError(
+                f"VirusTotal returned HTTP "
+                f"{response.status_code}."
+            )
+
+        try:
             content = bytearray()
             for chunk in response.iter_content(32 * 1024):
+                if monotonic() > deadline:
+                    raise VirusTotalError("VirusTotal request timed out.", code="timeout", retryable=True)
                 if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
                     raise VirusTotalError("VirusTotal response exceeded its size cap.", code="response_limit")
                 content.extend(chunk)
-        report = json.loads(content)
+            report = json.loads(content)
 
-    except requests.RequestException as exc:
-        raise VirusTotalError("VirusTotal report transfer failed.", code="unavailable") from exc
-    except ValueError as exc:
-        raise VirusTotalError(
-            "VirusTotal returned invalid JSON."
-        ) from exc
+        except requests.Timeout as exc:
+            raise VirusTotalError("VirusTotal request timed out.", code="timeout", retryable=True) from exc
+        except requests.RequestException as exc:
+            raise VirusTotalError("VirusTotal report transfer failed.", code="unavailable", retryable=True) from exc
+        except ValueError as exc:
+            raise VirusTotalError(
+                "VirusTotal returned invalid JSON."
+            ) from exc
 
-    if not isinstance(report, dict):
-        raise VirusTotalError(
-            "VirusTotal returned an unexpected response."
-        )
+        if not isinstance(report, dict):
+            raise VirusTotalError(
+                "VirusTotal returned an unexpected response."
+            )
 
-    return report
+        return report
+    finally:
+        response.close()
 
 
 # =========================================================

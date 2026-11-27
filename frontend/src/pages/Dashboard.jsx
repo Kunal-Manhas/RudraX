@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { workspaceRequest } from "../services/api";
+import { PRODUCT_DESCRIPTION } from "../brand";
 
 const severityNames = ["minimal", "low", "medium", "high", "critical"];
 const indicatorNames = { ips: "IP addresses", urls: "URLs", domains: "Domains" };
 
 const providerNames = {
   static: "Static analysis", threat_intelligence: "Threat intelligence",
-  ghidra: "Ghidra", dynamic: "Dynamic adapter", ai: "AI reports",
+  ghidra: "Ghidra", dynamic: "Dynamic adapter", hybrid_analysis: "Hybrid Analysis", ai: "AI reports",
 };
 
 function Distribution({ values }) {
@@ -45,7 +46,7 @@ export default function Dashboard({ revision, onOpen }) {
     <section id="workspace" className="workspace-section" aria-labelledby="workspace-title">
       <header className="workspace-heading">
         <div><p className="workspace-kicker">Analyst console</p><h1 id="workspace-title">Investigation workspace</h1>
-          <p>Track analysis jobs, review indicators, and prepare investigation reports.</p></div>
+          <p>{PRODUCT_DESCRIPTION}</p></div>
         <a className="workspace-primary" href="#new-analysis">New analysis <span aria-hidden="true">↗</span></a>
       </header>
       {error && <div className="workspace-notice" role="alert">Dashboard data is unavailable. {error} <button type="button" onClick={() => setReload(reload + 1)}>Retry</button></div>}

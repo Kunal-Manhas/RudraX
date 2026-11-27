@@ -21,9 +21,9 @@ test("exports preserve structured JSON and escape printable HTML", () => {
     analysis_timestamp: "2026-11-25",
     sections: [{ title: "<risk>", lines: ["<script>alert('x')</script>"], evidence_refs: ["static_risk"] }],
   };
-  assert.deepEqual(JSON.parse(reportJson(report)), report);
+  assert.deepEqual(JSON.parse(reportJson(report)), { ...report, product: "RudraX" });
   const html = printableReport(report);
-  assert.match(html, /Malware Analysis Platform/);
+  assert.match(html, /RudraX/);
   assert.match(html, /Deterministic evidence report/);
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
