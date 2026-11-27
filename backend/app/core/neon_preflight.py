@@ -9,6 +9,8 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.engine import make_url
 
+from backend.app.db.tls import verified_tls_args
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -27,15 +29,16 @@ def main() -> None:
             raise SystemExit("Refusing unexpected Neon connection options.")
         with psycopg.connect(
             dbname=url.database, host=url.host, port=url.port or 5432,
-            user=url.username, password=url.password, connect_timeout=5, **url.query,
+            user=url.username, password=url.password, connect_timeout=5,
+            **verified_tls_args(url), **url.query,
         ) as connection:
             connection.execute("SET TRANSACTION READ ONLY")
             connection.execute("SET LOCAL statement_timeout = '5s'")
-            database, version, tls = connection.execute(
-                "SELECT current_database(), current_setting('server_version_num')::int, "
-                "(SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())"
+            database, role, version = connection.execute(
+                "SELECT current_database(), current_user, current_setting('server_version_num')::int"
             ).fetchone()
-            if database != "malware_analysis" or version < 160000 or not tls:
+            # The Neon proxy terminates client TLS before forwarding to Postgres.
+            if database != "malware_analysis" or role != url.username or version < 160000 or not connection.pgconn.ssl_in_use:
                 raise SystemExit("Unexpected database identity, PostgreSQL version or TLS status.")
             tables = connection.execute(
                 "SELECT relname FROM pg_stat_user_tables WHERE schemaname = 'public' ORDER BY relname"

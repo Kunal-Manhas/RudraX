@@ -1,5 +1,6 @@
 from backend.app.core.config import settings
 from backend.app.db.base import Base
+from backend.app.db.tls import verified_tls_args
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
@@ -64,6 +65,8 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        hide_parameters=True,
+        connect_args=verified_tls_args(settings.database_url),
     )
 
     with connectable.connect() as connection:

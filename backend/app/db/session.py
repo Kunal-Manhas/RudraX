@@ -3,6 +3,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_criteria
 
 from backend.app.core.config import settings
+from backend.app.db.tls import verified_tls_args
 
 
 pool_options = {}
@@ -15,6 +16,7 @@ if settings.profile == "cloud":
         "connect_args": {
             "connect_timeout": 5,
             "prepare_threshold": None,
+            **verified_tls_args(settings.database_url),
         },
     }
 
