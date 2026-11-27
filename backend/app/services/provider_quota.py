@@ -12,8 +12,9 @@ def reserve_provider(db: Session, provider: str, count: int = 1) -> bool:
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"),
                    {"key": 69021805 if provider == "virustotal" else 69021806})
-    limits = {now.strftime("%Y%m%d"): settings.virustotal_daily_limit
-              if provider == "virustotal" else settings.triage_daily_limit}
+    daily_limits = {"virustotal": settings.virustotal_daily_limit, "triage": settings.triage_daily_limit,
+                    "hybrid_analysis": settings.hybrid_analysis_daily_limit}
+    limits = {now.strftime("%Y%m%d"): daily_limits[provider]}
     if provider == "virustotal":
         limits[now.strftime("%Y%m%d%H%M")] = settings.virustotal_minute_limit
     counters = {period: db.get(ProviderUsage, (provider, period)) for period in limits}

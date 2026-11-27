@@ -30,11 +30,17 @@ class Settings(BaseSettings):
     virustotal_daily_limit: int = Field(default=500, ge=0, le=500)
     triage_daily_limit: int = Field(default=60, ge=0, le=500)
     threat_intel_provider: Literal["virustotal", "disabled"] = "virustotal"
-    dynamic_provider: Literal["triage", "external", "disabled"] = "disabled"
+    dynamic_provider: Literal["triage", "hybrid_analysis", "external", "disabled"] = "disabled"
     triage_public_submissions: bool = False
     triage_api_key: SecretStr = SecretStr("")
     triage_approved_sha256: list[str] = Field(default_factory=list, max_length=16)
     triage_timeout_seconds: int = Field(default=12, ge=4, le=20)
+    hybrid_analysis_api_key: SecretStr = SecretStr("")
+    hybrid_analysis_submission_approved: bool = False
+    hybrid_analysis_environment_id: int | None = Field(default=None, gt=0, le=10000)
+    hybrid_analysis_approved_sha256: list[str] = Field(default_factory=list, max_length=16)
+    hybrid_analysis_daily_limit: int = Field(default=0, ge=0, le=100)
+    hybrid_analysis_timeout_seconds: int = Field(default=10, ge=4, le=20)
     virustotal_timeout_seconds: int = Field(default=20, ge=2, le=30)
 
     virustotal_api_key: str = ""
@@ -64,7 +70,7 @@ class Settings(BaseSettings):
     result_storage_path: str = "./storage/results"
     report_storage_path: str = "./storage/reports"
     quarantine_storage_path: str = "./storage/quarantine"
-    ghidra_headless_path: str = ""
+    ghidra_container_image: str = ""
 
     @property
     def max_upload_bytes(self) -> int:
@@ -75,9 +81,15 @@ class Settings(BaseSettings):
     def normalize_legacy_name(cls, value: str) -> str:
         return "RudraX" if value == "Malware Analysis Platform" else value
 
+    @field_validator("hybrid_analysis_environment_id", mode="before")
+    @classmethod
+    def empty_hybrid_environment(cls, value):
+        return None if value == "" else value
+
     @model_validator(mode="after")
     def validate_profile(self):
-        if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in self.triage_approved_sha256 + self.demo_approved_sha256):
+        allowlists = self.triage_approved_sha256 + self.hybrid_analysis_approved_sha256 + self.demo_approved_sha256
+        if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in allowlists):
             raise ValueError("Fixture allowlists must contain lowercase SHA-256 digests.")
         if self.profile == "local":
             if not self.redis_url:

@@ -137,7 +137,7 @@ export default function CrossSampleCorrelation() {
           )}
 
           <p className="comparison-disclaimer">
-            Correlation uses persisted IOC records and exact matches on IOC type plus normalized value. Same-hash samples are excluded. No sample is executed and no VirusTotal lookup is performed. Shared indicators are leads for manual investigation, not proof of a common malware family or campaign.
+            Correlation uses persisted static and verified sandbox IOCs and exact matches on type and normalized value. Same-hash samples are excluded. Shared indicators are leads for manual investigation.
           </p>
         </div>
       )}

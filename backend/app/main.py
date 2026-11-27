@@ -74,7 +74,7 @@ def readiness():
             connection.execute(text("SELECT workspace_digest, hash_reputation_at FROM samples LIMIT 0"))
             connection.execute(text("SELECT provider FROM provider_usage LIMIT 0"))
             if settings.profile == "cloud":
-                connection.execute(text("SELECT consent_at, submission_started FROM cloud_jobs LIMIT 0"))
+                connection.execute(text("SELECT consent_at, submission_started, external_provider FROM cloud_jobs LIMIT 0"))
                 connection.execute(text("SELECT result_data FROM analyses LIMIT 0"))
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Database or required schema unavailable.") from exc

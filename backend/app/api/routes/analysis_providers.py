@@ -13,7 +13,7 @@ from backend.app.models.sample import Sample
 from backend.app.services.cloud_jobs import CloudCapacityError, latest_cloud_analysis, queue_external
 from backend.app.services.providers import ProviderError
 from backend.app.services.provider_quota import reserve_provider
-from backend.app.services.triage import PUBLIC_CONSENT, fixture_approved, triage_available
+from backend.app.services.dynamic_adapter import DynamicAdapter, selected_dynamic_adapter
 from backend.app.services.virustotal import get_file_report, normalize_report
 from correlation.behavior_risk_scoring import assess_external_behavior
 
@@ -76,29 +76,34 @@ def lookup_reputation(analysis_id: UUID, db: Session = Depends(get_db)):
 @router.get("/{analysis_id}/external")
 def get_external(analysis_id: UUID, db: Session = Depends(get_db)):
     _, sample = find_sample(analysis_id, db)
-    analysis = latest_cloud_analysis(db, sample.id, "dynamic", mode="external")
+    adapter = selected_dynamic_adapter()
+    provider = adapter.provider if adapter else None
+    analysis = latest_cloud_analysis(db, sample.id, "dynamic", mode="external", provider=provider)
     if analysis is None:
-        available = triage_available()
-        return {"status": "not_requested" if available else "unavailable",
-                "eligible": available and sample.sha256 in settings.triage_approved_sha256}
+        availability = adapter.availability() if adapter else "disabled"
+        available = availability == "available"
+        eligible = available and sample.sha256 in adapter.approved_hashes
+        return {"status": "not_requested" if available else "unavailable", "eligible": eligible,
+                "provider": provider, "availability": availability, "consent": adapter.consent if eligible else None}
 
     job = db.get(CloudJob, analysis.id)
     evidence = analysis.result_data
     return {
         "id": analysis.id, "status": analysis.status, "error_code": job.error_code,
         "provider_sample_id": job.external_task_id, "evidence": evidence,
+        "provider": job.external_provider or "triage",
         "risk": assess_external_behavior(analysis.status, evidence),
     }
 
 
-def admit_external(db: Session, analysis_id: UUID, payload: bytes) -> str:
+def admit_external(db: Session, analysis_id: UUID, payload: bytes, adapter: DynamicAdapter) -> str:
     analysis, sample = find_sample(analysis_id, db)
     if analysis.analysis_type != "static" or analysis.status != "completed":
         raise HTTPException(409, "Complete static analysis before requesting external analysis.")
-    if not fixture_approved(payload, sample.sha256):
+    if not adapter.fixture_approved(payload, sample.sha256):
         raise HTTPException(403, "The file does not match an approved demonstration fixture.")
     try:
-        job_analysis = queue_external(db, sample.id, payload)
+        job_analysis = queue_external(db, sample.id, payload, adapter.provider)
     except CloudCapacityError as exc:
         raise HTTPException(429, "Cloud demo capacity reached.") from exc
     identifier = job_analysis.id
@@ -114,13 +119,14 @@ async def submit_external(
     consent: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    if not triage_available():
+    adapter = selected_dynamic_adapter()
+    if not adapter or await run_in_threadpool(adapter.availability) != "available":
         raise HTTPException(503, "External analysis is unavailable.")
-    if consent != PUBLIC_CONSENT:
-        raise HTTPException(403, "Explicit consent to public Triage submission is required.")
+    if consent != adapter.consent:
+        raise HTTPException(403, "Explicit consent to public sandbox submission is required.")
     payload = await file.read(settings.max_upload_bytes + 1)
     if len(payload) > settings.max_upload_bytes:
         raise HTTPException(413, "Fixture exceeds the upload limit.")
-    identifier = await run_in_threadpool(admit_external, db, analysis_id, payload)
+    identifier = await run_in_threadpool(admit_external, db, analysis_id, payload, adapter)
     request.app.state.cloud_wake.set()
     return {"id": identifier}

@@ -279,9 +279,15 @@ def find_related_samples(
             detail="The sample associated with this analysis could not be found.",
         )
 
+    verified_external = and_(
+        Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external",
+        Analysis.result_data["evidence_verified"].as_boolean().is_(True),
+        Analysis.result_data["coverage"].as_string() == "task_report",
+    )
     source_records = db.scalars(
-        select(IOC)
-        .where(IOC.analysis_id == source_analysis.id)
+        select(IOC).join(Analysis, IOC.analysis_id == Analysis.id)
+        .where(Analysis.sample_id == source_sample.id, Analysis.status == "completed",
+               or_(Analysis.id == source_analysis.id, verified_external))
         .order_by(IOC.ioc_type.asc(), IOC.normalized_value.asc())
     ).all()
 
@@ -334,9 +340,7 @@ def find_related_samples(
         .join(Analysis, IOC.analysis_id == Analysis.id)
         .join(Sample, Analysis.sample_id == Sample.id)
         .where(
-            or_(Analysis.analysis_type == "static", and_(
-                Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external",
-            )),
+            or_(Analysis.analysis_type == "static", verified_external),
             Analysis.status == "completed",
             Analysis.id != source_analysis.id,
             Sample.id != source_sample.id,

@@ -42,6 +42,31 @@ def _ioc(ioc_id, analysis_id, ioc_type, value, normalized=None):
     )
 
 
+def test_cross_source_correlation_requires_verified_task_iocs(client, test_db):
+    verified_id = "72727272-7272-4272-8272-727272727272"
+    summary_id = "73737373-7373-4373-8373-737373737373"
+    candidate = "78787878-7878-4878-8878-787878787878"
+    candidate_analysis = "79797979-7979-4979-8979-797979797979"
+    verified = _analysis(verified_id, SOURCE_SAMPLE_ID, "dynamic")
+    verified.execution_mode = "external"
+    verified.result_data = {"evidence_verified": True, "coverage": "task_report"}
+    summary = _analysis(summary_id, SOURCE_SAMPLE_ID, "dynamic")
+    summary.execution_mode = "external"
+    summary.result_data = {"evidence_verified": False, "coverage": "summary_only"}
+    test_db.add(_sample(candidate, "fixture.exe", "e" * 64))
+    test_db.add_all([verified, summary, _analysis(candidate_analysis, candidate)])
+    for number, source, value in [
+        (1, verified_id, "verified.example.test"), (2, summary_id, "unverified.example.test"),
+        (3, candidate_analysis, "verified.example.test"), (4, candidate_analysis, "unverified.example.test"),
+    ]:
+        test_db.add(_ioc(f"71717171-7171-4171-8171-71717171717{number}", source, "domains", value))
+    test_db.commit()
+    response = client.get(f"/api/v1/comparisons/samples/{SOURCE_ANALYSIS_ID}/related")
+    assert response.status_code == 200
+    matches = response.json()["results"][0]["shared_iocs"]
+    assert matches == [{"ioc_type": "domains", "value": "verified.example.test"}]
+
+
 def test_cross_sample_correlation_returns_exact_shared_iocs_and_groups_runs(client, test_db):
     candidate_sample_id = "88888888-8888-4888-8888-888888888888"
     candidate_analysis_id = "99999999-9999-4999-8999-999999999999"

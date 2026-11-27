@@ -1,14 +1,14 @@
-from pathlib import Path
 from typing import Protocol
 
 from backend.app.core.config import settings
 
 
 class ProviderError(Exception):
-    def __init__(self, message: str, *, code: str = "failed", retryable: bool = False):
+    def __init__(self, message: str, *, code: str = "failed", retryable: bool = False, retry_after: int | None = None):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.retry_after = retry_after
 
 
 class StaticAnalysisProvider(Protocol):
@@ -20,8 +20,10 @@ class ThreatIntelligenceProvider(Protocol):
 
 
 class DynamicAnalysisProvider(Protocol):
-    def submit(self, artifact: Path, *, consent_id: str) -> str: ...
-    def retrieve(self, task_id: str) -> dict: ...
+    provider: str
+
+    def submit(self, payload: bytes, digest: str) -> str: ...
+    def retrieve(self, task_id: str, digest: str) -> dict | None: ...
 
 
 class AIReportProvider(Protocol):
@@ -29,10 +31,13 @@ class AIReportProvider(Protocol):
 
 
 def provider_availability() -> dict:
-    from backend.app.services.triage import triage_available
+    from backend.app.services.dynamic_adapter import selected_dynamic_adapter
+    from backend.app.services.ghidra_analyzer import ghidra_availability
     from backend.app.services.report_ai import provider_configuration
 
     local = settings.profile == "local"
+    adapter = selected_dynamic_adapter()
+    availability = adapter.availability() if adapter else "disabled"
     return {
         "static": {"provider": "python", "status": "available"},
         "threat_intelligence": {
@@ -43,15 +48,16 @@ def provider_availability() -> dict:
         },
         "ghidra": {
             "provider": "ghidra",
-            "status": "available" if (
-                local and settings.ghidra_headless_path and Path(settings.ghidra_headless_path).is_file()
-            ) else "unavailable",
+            "status": ghidra_availability(),
         },
         "dynamic": {
             "provider": "synthetic" if local else settings.dynamic_provider,
-            "status": "available" if local or triage_available() else "unavailable",
+            "status": "available" if local or availability == "available" else "unavailable",
             "evidence": "synthetic" if local else None,
+            **({"reason": availability} if adapter and availability != "available" else {}),
         },
-        "hybrid_analysis": {"provider": "hybrid_analysis", "status": "unavailable"},
+        "hybrid_analysis": {"provider": "hybrid_analysis",
+                            "status": "available" if adapter and adapter.provider == "hybrid_analysis"
+                            and availability == "available" else "unavailable"},
         "ai": {"provider": settings.ai_provider, "status": "available" if provider_configuration() else "unavailable"},
     }

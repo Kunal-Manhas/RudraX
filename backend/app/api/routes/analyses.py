@@ -11,6 +11,7 @@ from backend.app.db.session import get_db
 from backend.app.models.analysis import Analysis
 from backend.app.models.cloud import CloudJob
 from backend.app.services.cloud_jobs import latest_cloud_analysis
+from backend.app.services.ghidra_analyzer import ghidra_availability, read_ghidra_evidence
 from backend.app.services.static_results import load_static_result
 from backend.app.models.sample import Sample
 from backend.app.models.ioc import IOC
@@ -158,6 +159,8 @@ def create_analysis(
                     ),
                 },
             )
+        if ghidra_availability() != "available":
+            raise HTTPException(503, detail="The isolated Ghidra worker is unavailable.")
 
     analysis = Analysis(
         id=str(uuid4()),
@@ -245,13 +248,8 @@ def get_analysis_evidence(
         )
 
     try:
-        with evidence_path.open(
-            "r",
-            encoding="utf-8",
-        ) as file:
-            evidence = json.load(file)
-
-    except (OSError, json.JSONDecodeError):
+        evidence = read_ghidra_evidence(evidence_path)
+    except (OSError, ValueError, RecursionError):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not read Ghidra evidence.",

@@ -14,6 +14,7 @@ from backend.app.models.analysis import Analysis
 from backend.app.models.ioc import IOC
 from backend.app.models.sample import Sample
 from backend.app.schemas.investigation_report import AISelection, ReportDocument, ReportSection, SECTIONS, VERSION
+from backend.app.services.ghidra_analyzer import read_ghidra_evidence
 from backend.app.services.import_classifier import API_LOOKUP
 from backend.app.services.static_results import load_static_result
 from correlation.behavior_risk_scoring import assess_external_behavior
@@ -69,8 +70,8 @@ def reserve_indicator(kind: str, value: str) -> str | None:
     return "host " + host if kind == "urls" else host
 
 
-def match_count(db: Session, source_id: str, sample_id: str) -> int:
-    src = select(IOC.ioc_type, IOC.normalized_value).where(IOC.analysis_id == source_id).subquery()
+def match_count(db: Session, source_ids: list[str], sample_id: str) -> int:
+    src = select(IOC.ioc_type, IOC.normalized_value).where(IOC.analysis_id.in_(source_ids)).subquery()
     other = select(IOC.analysis_id, IOC.ioc_type, IOC.normalized_value).subquery()
     count = db.scalar(
         select(func.count(func.distinct(Analysis.sample_id)))
@@ -78,9 +79,45 @@ def match_count(db: Session, source_id: str, sample_id: str) -> int:
         .join(src, and_(src.c.ioc_type == other.c.ioc_type, src.c.normalized_value == other.c.normalized_value))
         .where(Analysis.sample_id != sample_id, Analysis.status == "completed",
                or_(Analysis.analysis_type == "static",
-                   and_(Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external")))
+                   and_(Analysis.analysis_type == "dynamic", Analysis.execution_mode == "external",
+                        Analysis.result_data["evidence_verified"].as_boolean().is_(True),
+                        Analysis.result_data["coverage"].as_string() == "task_report")))
     )
     return count or 0
+
+
+def ghidra_counts(db: Session, sample: Sample) -> dict[str, int]:
+    analysis = db.scalar(select(Analysis).where(
+        Analysis.sample_id == sample.id, Analysis.analysis_type == "ghidra", Analysis.status == "completed",
+    ).order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(1))
+    if not analysis or not analysis.result_path:
+        return {}
+    path = Path(analysis.result_path).resolve()
+    if path.name != "ghidra_evidence.json" or not path.is_relative_to(Path(settings.result_storage_path).resolve()):
+        return {}
+    try:
+        evidence = read_ghidra_evidence(path)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    origin = mapping(evidence.get("provenance"))
+    if (evidence.get("schema_version") != 1 or origin.get("provider") != "ghidra"
+            or origin.get("sha256") != sample.sha256 or origin.get("analysis_id") != analysis.id
+            or origin.get("mode") != "passive_static" or origin.get("sample_executed") is not False):
+        return {}
+    return {field: len(items(evidence.get(field))[:128]) for field in ("functions", "imports", "exports")}
+
+
+def hybrid_summary_counts(evidence: dict, digest: str) -> dict[str, int]:
+    provenance = mapping(evidence.get("provenance"))
+    if (evidence.get("coverage") != "summary_only" or provenance.get("provider") != "hybrid_analysis"
+            or provenance.get("identity_verified") is not True or provenance.get("sha256") != digest):
+        return {}
+    reported = mapping(evidence.get("reported_iocs"))
+    counts = {key: len(items(reported.get(key))[:128]) for key in ("domains", "ips")}
+    totals = mapping(evidence.get("reported_totals"))
+    counts.update({key: count for key in ("processes", "network_connections")
+                   if (count := number(totals.get(key), 10**7)) is not None})
+    return counts
 
 
 def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
@@ -145,6 +182,10 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
     if string_count is not None:
         fact("string_count", "Static analysis", string_count,
              f"Extracted strings: {string_count}. Raw strings are omitted.", "review")
+    if counts := ghidra_counts(db, sample):
+        fact("ghidra_static", "Static analysis", counts,
+             "Ghidra passive static evidence (bounded): "
+             + ", ".join(f"{key} {count}" for key, count in counts.items()) + ".", "review")
 
     risk = calculate_risk(static)
     score = number(risk.get("score"), 100)
@@ -153,22 +194,30 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
          f"Deterministic static assessment: {score if score is not None else 'N/A'} / 100"
          + (f" ({severity})." if severity else "."), "review", *("isolate",) if score is not None and score >= 70 else ())
 
-    ext = db.scalar(select(Analysis).where(
+    external_history = db.scalars(select(Analysis).where(
         Analysis.sample_id == sample.id, Analysis.analysis_type == "dynamic",
         Analysis.execution_mode == "external",
-    ).order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(1))
+    ).order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(8)).all()
+    verified_job = next((job for job in external_history if job.status == "completed"
+                         and mapping(job.result_data).get("evidence_verified") is True
+                         and mapping(job.result_data).get("coverage") == "task_report"), None)
+    ext = verified_job or (external_history[0] if external_history else None)
     dynamic = mapping(ext.result_data) if ext and ext.status == "completed" else {}
     external_risk = assess_external_behavior(ext.status, dynamic) if ext else {"score": None}
-    verified = dynamic.get("evidence_verified") is True and dynamic.get("coverage") == "task_report"
+    verified = verified_job is not None
+    hybrid_counts = next((counts for job in external_history if job.status == "completed"
+                          if (counts := hybrid_summary_counts(mapping(job.result_data), sample.sha256))), {})
     synthetic = db.scalar(select(Analysis.id).where(
         Analysis.sample_id == sample.id, Analysis.execution_mode == "synthetic",
         Analysis.status == "completed",
     ).limit(1)) is not None
 
     if verified:
+        provider = mapping(dynamic.get("provenance")).get("provider")
+        provider_name = "Triage" if provider == "triage" else "sandbox"
         counts = {key: len(items(dynamic.get(key))) for key in ("processes", "files", "network", "dns")}
         fact("verified_dynamic", "Dynamic behavior", counts,
-             "Verified Triage task observations: " + ", ".join(f"{key} {val}" for key, val in counts.items())
+             f"Verified {provider_name} task observations: " + ", ".join(f"{key} {val}" for key, val in counts.items())
              + ". Registry activity was unavailable.", "monitor", "review")
         behavioral = number(external_risk.get("score"), 100)
         fact("behavior_risk", "Risk assessment", behavioral,
@@ -178,11 +227,18 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
         if techniques:
             fact("mitre", "MITRE ATT&CK", techniques,
                  "Provider-inferred mappings: " + ", ".join(techniques) + ". Corroborate before attribution.", "review")
-    else:
+    elif not hybrid_counts:
         stage = ext.status if ext and ext.status in ("queued", "running", "failed") else "unverified" if ext else "unavailable"
         fact("dynamic_limit", "Dynamic behavior", {"status": stage, "synthetic": synthetic},
              f"Verified dynamic evidence: {stage}. Behavior risk: N/A. "
              + ("Synthetic telemetry is excluded." if synthetic else "No verified task report was available."), "review")
+    if hybrid_counts:
+        fact("hybrid_summary" if verified else "dynamic_limit", "Dynamic behavior",
+             {"status": "summary_only", "indicators": hybrid_counts},
+             "Hybrid Analysis summary matched the sample. Reported counts for "
+             + ", ".join(f"{name.replace('_', ' ')}: {value}" for name, value in hybrid_counts.items())
+             + ". Runtime attribution unavailable for this summary. "
+             "Behavior risk from this summary: N/A.", "review")
 
     cached = mapping(sample.hash_reputation)
     status = cached.get("status") if cached.get("status") in ("unknown", "completed") else "unavailable"
@@ -212,7 +268,7 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
          ("Bounded persisted IOC counts: " + ", ".join(f"{key}: {totals[key]}" for key in sorted(totals))
           if totals else "No persisted IOCs were available in the selected evidence.")
          + (". Sampled at 256 records" if len(records) > 256 else "") + ".", "monitor", "review")
-    count = match_count(db, analysis.id, sample.id)
+    count = match_count(db, analysis_ids, sample.id)
     if count:
         fact("shared_iocs", "Indicators of compromise", count,
              f"Other samples with exact shared indicators: {count}. Shared indicators are investigation leads.", "monitor")

@@ -73,7 +73,13 @@ Finish Phase 0 before extending analysis behavior. Advance correlation in order.
 - **Blocked** — Depends on stable sample, analysis, and comparison contracts from Phases 0–2.
 - **Acceptance** — Users can find and reopen investigations, trace evidence in chronological order, and export consolidated comparisons that link back to their source analyses.
 
-## Phase 6 — Production readiness
+## Phase 6 — Advanced reverse engineering and dynamic analysis
+
+- **Implemented on feature branch** — Durable external provider attribution, Hybrid Analysis summary normalization and consent controls, Ghidra isolated headless worker, verified-source IOC correlation, and authenticated evidence and report presentation.
+- **Verified locally** — Ghidra 12.1.3 and Java 21 processed a harmless compiled fixture through the isolated worker. The additive migration passed on disposable PostgreSQL 16. Mocked Hybrid Analysis tests cover denial, deduplication, polling, and partial evidence without a numeric behavior score.
+- **Pending** — Confirm Hybrid Analysis submission and report permissions, free eligibility, and retention terms. Obtain explicit approval for an external harmless-fixture submission. The cloud demo keeps both new providers disabled. [Phase 6 implementation summary](PHASE6_IMPLEMENTATION_SUMMARY.md)
+
+## Production readiness follow-up
 
 - **Completed** — Development PostgreSQL and Redis compose definitions exist.
 - **Partial** — Local storage, a Redis list queue, and Docker sandbox controls provide a development baseline. Production deployment and recovery remain unverified.

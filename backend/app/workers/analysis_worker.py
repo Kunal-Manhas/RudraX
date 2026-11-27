@@ -259,6 +259,7 @@ def process_analysis(analysis_id: str) -> None:
                 sample_path=sample.storage_path,
                 analysis_id=str(analysis.id),
                 result_dir=str(result_dir),
+                expected_sha256=sample.sha256,
             )
 
             analysis.result_path = str(

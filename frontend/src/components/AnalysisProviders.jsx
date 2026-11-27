@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
 import { formatBehaviorRisk, getProviderStage } from "../services/api";
+import { describeExternalStage, externalProviderName, hasVerifiedTaskEvidence } from "../services/external-analysis";
+const unavailable = {
+  verification_required: "Provider permissions and the approved fixture must be verified first.",
+  permission_denied: "The provider account lacks the required permission.",
+  environment_unavailable: "The configured sandbox environment is unavailable.",
+  authentication_failed: "The provider rejected its credential.",
+  daily_quota: "The provider quota is exhausted.",
+  rate_limited: "The provider is rate-limiting requests.",
+  submission_uncertain: "The provider receipt was uncertain. RudraX did not repeat the submission.",
+  terminal_timeout: "The job exceeded the polling deadline.",
+};
 
 export default function AnalysisProviders({ analysisId }) {
   const [reputation, setReputation] = useState(null);
@@ -51,7 +62,7 @@ export default function AnalysisProviders({ analysisId }) {
     setBusy("external");
     try {
       const data = await getProviderStage(analysisId, "external", { method: "POST", body });
-      setExternal({ id: data.id, status: "queued" });
+      setExternal((prior) => ({ id: data.id, status: "queued", provider: prior?.provider }));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -60,6 +71,8 @@ export default function AnalysisProviders({ analysisId }) {
   }
 
   const evidence = external?.evidence;
+  const stage = describeExternalStage(external);
+  const issue = external?.error_code || external?.availability;
   return (
     <section className="results">
       <h2>Optional analysis stages</h2>
@@ -76,20 +89,21 @@ export default function AnalysisProviders({ analysisId }) {
       <button type="button" disabled={Boolean(busy) || reputation?.status === "unavailable"} onClick={lookup}>
         Look up SHA-256
       </button>
-      <p>External sandbox: {external?.status || "Loading"}</p>
-      {external?.error_code && <p>{external.error_code.replaceAll("_", " ")}</p>}
-      {external?.eligible && (
+      <p role="status">{stage.label}{stage.throughAdapter ? " via Dynamic Adapter" : ""}: {stage.status}</p>
+      {issue && unavailable[issue] && <p>{unavailable[issue]}</p>}
+      {external?.error_code && !unavailable[issue] && <p>{external.error_code.replaceAll("_", " ")}</p>}
+      {stage.consent && (
         <form onSubmit={submit}>
           <label>
             Approved harmless PE fixture
             <input type="file" name="file" accept=".exe,.dll" required />
           </label>
           <label>
-            <input type="checkbox" name="consent" value="triage-public-v1" required />
-            I own or am authorized to share this non-confidential fixture. Triage will make the file
-            and report public. I understand I cannot delete the public submission.
+            <input type="checkbox" name="consent" value={stage.consent} required />
+            I authorize sending this approved, non-confidential fixture to {stage.label}. The file and report
+            may be public and retained by the provider.
           </label>
-          <button type="submit" disabled={Boolean(busy)}>Submit approved fixture to Triage</button>
+          <button type="submit" disabled={Boolean(busy)}>Submit approved fixture to {stage.label}</button>
         </form>
       )}
       <ExternalEvidence evidence={evidence} risk={external?.risk} />
@@ -100,16 +114,22 @@ export default function AnalysisProviders({ analysisId }) {
 
 export function ExternalEvidence({ evidence, risk }) {
   if (!evidence) return null;
+  const provenance = evidence.provenance;
+  const verified = hasVerifiedTaskEvidence(evidence);
   return (
   <div>
-    <p>{evidence.coverage === "partial" ? "Partial provider evidence" : "Verified provider evidence"}</p>
+    <p>{verified ? "Verified provider task observations" : "Partial provider evidence"}</p>
+    {evidence.coverage === "summary_only" && provenance?.identity_verified === true &&
+      <p>The provider summary matched the sample. Runtime attribution is unavailable.</p>}
     <p>Behavior risk: {formatBehaviorRisk(risk).score}</p>
     <p>
-      Provider: Triage · Sample {evidence.provenance?.sample_id}
-      {evidence.provenance?.task_id && " · " + evidence.provenance.task_id}
+      Provider: {externalProviderName(provenance?.provider) || "External sandbox"}
+      {provenance?.sample_id && " · Sample " + provenance.sample_id}
+      {provenance?.task_id && " · " + provenance.task_id}
     </p>
-    {evidence.provenance?.report_url && (
-      <a href={evidence.provenance.report_url} target="_blank" rel="noreferrer">Open provider report</a>
+    {(provenance?.completed || provenance?.started) && <p>Provider timestamp: {provenance.completed || provenance.started}</p>}
+    {provenance?.provider === "triage" && /^https:\/\/tria\.ge\/[A-Za-z0-9-]+\/behavioral[0-9]+$/.test(provenance?.report_url || "") && (
+      <a href={provenance.report_url} target="_blank" rel="noreferrer">Open provider report</a>
     )}
     <details>
       <summary>Normalized evidence</summary>
@@ -117,7 +137,8 @@ export function ExternalEvidence({ evidence, risk }) {
         processes: evidence.processes?.slice(0, 20), files: evidence.files?.slice(0, 20),
         network: evidence.network?.slice(0, 20), dns: evidence.dns?.slice(0, 20),
         registry: evidence.registry, classifications: evidence.classifications,
-        correlations: evidence.correlations,
+        correlations: evidence.correlations, providerReportedIndicators: evidence.reported_iocs,
+        providerReportedTotals: evidence.reported_totals,
       }, null, 2)}</pre>
     </details>
   </div>

@@ -230,18 +230,21 @@ async def store_cloud_sample(file: UploadFile, filename: str, db: Session) -> Sa
 
 
 def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
+    from backend.app.services.dynamic_adapter import selected_dynamic_adapter
     from backend.app.services.triage import fixture_approved
 
     sha256 = hashlib.sha256(payload).hexdigest()
     original_name = FIXTURE_NAMES.get(sha256)
-    if not original_name and sha256 not in settings.demo_approved_sha256 and not fixture_approved(payload, sha256):
+    adapter = selected_dynamic_adapter()
+    approved = adapter.fixture_approved(payload, sha256) if adapter else fixture_approved(payload, sha256)
+    if not original_name and sha256 not in settings.demo_approved_sha256 and not approved:
         raise ValueError("This fixture is not approved for the hosted demonstration.")
     try:
         decoded = payload.decode("utf-8")
         text_fixture = all(c.isprintable() or c in "\t\r\n" for c in decoded)
     except UnicodeDecodeError:
         text_fixture = False
-    if not text_fixture and not fixture_approved(payload, sha256):
+    if not text_fixture and not approved:
         raise ValueError("Cloud uploads must be plain text or an operator-approved harmless PE fixture.")
     lock_admission(db)
     existing = db.scalar(select(Sample).where(Sample.sha256 == sha256))

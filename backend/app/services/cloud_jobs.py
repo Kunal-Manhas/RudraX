@@ -4,7 +4,7 @@ import logging
 import json
 from uuid import uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -16,7 +16,7 @@ from backend.app.services.ioc_persistence import persist_extracted_iocs
 from backend.app.services.lightweight_static import LightweightStaticProvider
 from backend.app.services.providers import ProviderError, StaticAnalysisProvider
 from backend.app.services.provider_quota import reserve_provider
-from backend.app.services import triage, triage_evidence
+from backend.app.services.dynamic_adapter import dynamic_adapter
 
 
 logger = logging.getLogger(__name__)
@@ -40,27 +40,29 @@ def lock_admission(db: Session) -> None:
 
 def latest_cloud_analysis(
     db: Session, sample_id: str, analysis_type: str = "static", *, mode: str | None = None,
+    provider: str | None = None,
 ) -> Analysis | None:
-    return db.scalar(
-        select(Analysis).join(CloudJob).where(
-            Analysis.sample_id == sample_id, Analysis.analysis_type == analysis_type,
-            Analysis.execution_mode == mode,
-        )
-        .order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(1)
+    query = select(Analysis).join(CloudJob).where(
+        Analysis.sample_id == sample_id, Analysis.analysis_type == analysis_type, Analysis.execution_mode == mode,
     )
+    if provider:
+        provider_match = CloudJob.external_provider == provider
+        query = query.where(or_(provider_match, CloudJob.external_provider.is_(None))
+                            if provider == "triage" else provider_match)
+    return db.scalar(query.order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(1))
 
 
 def queue_static(db: Session, sample_id: str, payload: bytes) -> None:
     _queue_job(db, sample_id, payload)
 
 
-def queue_external(db: Session, sample_id: str, payload: bytes) -> Analysis:
+def queue_external(db: Session, sample_id: str, payload: bytes, provider: str = "triage") -> Analysis:
     lock_admission(db)
-    existing = latest_cloud_analysis(db, sample_id, "dynamic", mode="external")
-    return existing or _queue_job(db, sample_id, payload, external=True)
+    existing = latest_cloud_analysis(db, sample_id, "dynamic", mode="external", provider=provider)
+    return existing or _queue_job(db, sample_id, payload, external_provider=provider)
 
 
-def _queue_job(db: Session, sample_id: str, payload: bytes, *, external: bool = False) -> Analysis:
+def _queue_job(db: Session, sample_id: str, payload: bytes, *, external_provider: str | None = None) -> Analysis:
     # Admission is shared by all workspaces, even on a scoped request session.
     jobs = CloudJob.__table__
     count, active = db.execute(select(
@@ -70,13 +72,13 @@ def _queue_job(db: Session, sample_id: str, payload: bytes, *, external: bool = 
         raise CloudCapacityError
     now = _now()
     analysis = Analysis(
-        sample_id=sample_id, analysis_type="dynamic" if external else "static",
-        execution_mode="external" if external else None, status="queued", created_at=now,
+        sample_id=sample_id, analysis_type="dynamic" if external_provider else "static",
+        execution_mode="external" if external_provider else None, status="queued", created_at=now,
     )
     db.add(analysis)
     db.flush()
     db.add(CloudJob(analysis_id=analysis.id, payload=payload, available_at=now,
-                    consent_at=now if external else None))
+                    consent_at=now if external_provider else None, external_provider=external_provider))
     return analysis
 
 
@@ -106,14 +108,16 @@ def _claim(db: Session):
         .limit(1).with_for_update(skip_locked=True)
     ):
         analysis = db.get(Analysis, job.analysis_id)
-        external = analysis.execution_mode == "external"
-        if external:
+        provider = (job.external_provider or "triage") if analysis.execution_mode == "external" else None
+        adapter = None
+        if provider:
             error = external_claim_error(job, analysis, now)
             if error:
                 _finish(job, analysis, "failed", error)
                 db.flush()
                 continue
-            if not reserve_provider(db, "triage", count=2 if job.external_task_id else 1):
+            adapter = dynamic_adapter(provider)
+            if not reserve_provider(db, provider, count=2 if job.external_task_id else 1):
                 _finish(job, analysis, "failed", "daily_quota")
                 db.flush()
                 continue
@@ -122,16 +126,16 @@ def _claim(db: Session):
             db.flush()
             continue
         sample = db.get(Sample, analysis.sample_id)
-        if not external:
+        if not adapter:
             job.attempts += 1
         job.claim_token = str(uuid4())
         operation_budget = (
-            2 * (settings.triage_timeout_seconds + 8) if external else settings.job_timeout_seconds
+            2 * (adapter.timeout + 8) if adapter else settings.job_timeout_seconds
         )
         job.available_at = now + timedelta(seconds=operation_budget + 30)
         analysis.status = "running"
         analysis.started_at = analysis.started_at or now
-        if external:
+        if adapter:
             payload = None
             if not job.external_task_id:
                 payload = job.payload
@@ -139,7 +143,8 @@ def _claim(db: Session):
                 job.submission_started = now
                 job.payload = None
             return (job.analysis_id, job.claim_token, payload,
-                    {"external": True, "sample_id": job.external_task_id, "sha256": sample.sha256}), 0
+                    {"external": True, "provider": provider,
+                     "sample_id": job.external_task_id, "sha256": sample.sha256}), 0
         return (
             job.analysis_id, job.claim_token, job.payload,
             {"original_filename": sample.filename, "file_type": sample.file_type,
@@ -155,7 +160,11 @@ def external_claim_error(job: CloudJob, analysis: Analysis, now: datetime) -> st
         created = created.replace(tzinfo=timezone.utc)
     if now >= created + EXTERNAL_DEADLINE:
         return "terminal_timeout"
-    if not triage.triage_available() or not job.consent_at:
+    try:
+        configured = dynamic_adapter(job.external_provider or "triage").configured()
+    except ProviderError:
+        return "unavailable"
+    if not configured or not job.consent_at:
         return "unavailable"
     if not job.external_task_id and (job.submission_started or not job.payload):
         return "submission_uncertain"
@@ -216,14 +225,13 @@ def process_external(analysis_id: str, token: str, payload: bytes | None, metada
     submitting = external_id is None
     result = error = None
     try:
+        adapter = dynamic_adapter(metadata["provider"])
         if submitting:
-            external_id = triage.submit_fixture(payload or b"", digest, consent=True)
+            external_id = adapter.submit(payload or b"", digest)
         else:
-            summary, task, report = triage.get_task_report(external_id, digest)
-            if report is not None:
-                result = triage_evidence.normalize_report(external_id, digest, summary, task, report)
-                if len(json.dumps(result).encode()) > 1024 * 1024:
-                    raise ProviderError("Normalized report too large.", code="response_limit")
+            result = adapter.retrieve(external_id, digest)
+            if result is not None and len(json.dumps(result).encode()) > 1024 * 1024:
+                raise ProviderError("Normalized report too large.", code="response_limit")
     except ProviderError as exc:
         error = exc
     except Exception:
@@ -240,7 +248,11 @@ def process_external(analysis_id: str, token: str, payload: bytes | None, metada
             if not submitting and error.retryable and job.attempts < 3:
                 job.attempts += 1
                 job.error_code = error.code
-                job.available_at = _now() + timedelta(seconds=60 * job.attempts)
+                next_poll = _now() + timedelta(seconds=max(60 * job.attempts, error.retry_after or 0))
+                created = analysis.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                job.available_at = min(next_poll, created + EXTERNAL_DEADLINE)
                 job.claim_token = None
             else:
                 code = error.code

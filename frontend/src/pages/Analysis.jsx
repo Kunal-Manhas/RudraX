@@ -37,6 +37,7 @@ export default function Analysis() {
   const [lookupId, setLookupId] = useState("");
   const [pollRevision, refreshPoll] = useState(0);
   const [sample, setSample] = useState(null);
+  const [providers, setProviders] = useState({});
   const [analysisId, setAnalysisId] = useState("");
   const currentAnalysis = useRef("");
   const [result, setResult] = useState(null);
@@ -2145,6 +2146,7 @@ export default function Analysis() {
                   <th>Name</th>
                   <th>Entry Point</th>
                   <th>Type</th>
+                  <th>Static observations</th>
                 </tr>
               </thead>
 
@@ -2168,6 +2170,16 @@ export default function Analysis() {
                           ? "Thunk"
                           : "Function"}
                       </td>
+                      <td>{Number.isInteger(item.instruction_count_sampled) ? (
+                        <details>
+                          <summary>{item.instruction_count_sampled} sampled instructions</summary>
+                          <p>Incoming references sampled: {item.incoming_references_sampled}</p>
+                          <p>Branches: {item.control_flow?.branches ?? "N/A"} · Calls: {item.control_flow?.calls ?? "N/A"}</p>
+                          {item.mnemonics?.length > 0 && <p>{item.mnemonics.map(([name, count]) => name + " " + count).join(", ")}</p>}
+                          {item.decompilation && <p>Decompilation: {item.decompilation.status}
+                            {item.decompilation.lines_sampled != null && " · " + item.decompilation.lines_sampled + " sampled lines"}</p>}
+                        </details>
+                      ) : "N/A"}</td>
                     </tr>
                   )
                 )}
@@ -3163,6 +3175,7 @@ export default function Analysis() {
       <div className="results">
         <section>
           <h2>Program Details</h2>
+          {data.provenance?.mode === "passive_static" && <p>Source: isolated Ghidra headless worker. Static evidence only.</p>}
 
           <p>
             <strong>Program:</strong>{" "}
@@ -3179,6 +3192,7 @@ export default function Analysis() {
             <strong>Language:</strong>{" "}
             {data.language ?? "N/A"}
           </p>
+          {data.architecture && <p><strong>Architecture:</strong> {data.architecture.processor} · {data.architecture.bits}-bit · {data.architecture.endian} endian</p>}
         </section>
 
         {renderFunctions(
@@ -3186,6 +3200,10 @@ export default function Analysis() {
         )}
 
         {renderImports(data.imports)}
+        {data.exports?.length > 0 && <section>
+          <h2>Exports ({data.exports.length})</h2>
+          <ul>{data.exports.map((entry, index) => <li key={index}>{entry.name} · <code>{entry.address}</code></li>)}</ul>
+        </section>}
 
         {renderStrings(data.strings)}
       </div>
@@ -3218,7 +3236,7 @@ export default function Analysis() {
         <div className="workspace-sidebar-note"><span className="workspace-status available">{cloudMode ? "Hosted demo" : "Local workspace"}</span><p>Real malware execution disabled</p></div>
       </aside>
       <main className="analysis-page workspace-main">
-        <Dashboard revision={analysisId + analysisStatus + (sample?.id || "")} onOpen={openAnalysis} />
+        <Dashboard revision={analysisId + analysisStatus + (sample?.id || "")} onOpen={openAnalysis} onProviders={setProviders} />
         <section id="new-analysis" className="workspace-section workspace-card" aria-labelledby="intake-title">
           <div className="section-heading"><h2 id="intake-title">New analysis</h2><span className="workspace-tag">Sample intake</span></div>
           <FileUpload onUploadSuccess={handleUploadSuccess} />
@@ -3227,9 +3245,10 @@ export default function Analysis() {
             <dl><div><dt>Sample ID</dt><dd><code>{sample.id}</code></dd></div><div><dt>SHA-256</dt><dd><code>{sample.sha256}</code></dd></div></dl>
             <div className="workspace-actions">
               <button className="workspace-primary" type="button" onClick={() => createAnalysis("static")} disabled={startingAnalysis}>{startingAnalysis ? "Starting…" : "Start static analysis"}</button>
-              {!cloudMode && <button type="button" onClick={() => createAnalysis("ghidra")} disabled={startingAnalysis || /\.(c|cc|cpp|h|hpp|py|js|jsx|ts|tsx|java|go|rs|php|rb|sh|ps1|bat|cmd|txt|md)$/i.test(sample.filename || "")}>Start Ghidra analysis</button>}
+              {!cloudMode && <button type="button" onClick={() => createAnalysis("ghidra")} disabled={providers.ghidra?.status !== "available" || startingAnalysis || /\.(c|cc|cpp|h|hpp|py|js|jsx|ts|tsx|java|go|rs|php|rb|sh|ps1|bat|cmd|txt|md)$/i.test(sample.filename || "")}>Start Ghidra analysis</button>}
               {!cloudMode && <button type="button" onClick={() => createAnalysis("dynamic", "synthetic")} disabled={startingAnalysis}>Start Docker synthetic test</button>}
             </div>
+            {!cloudMode && providers.ghidra?.status === "unavailable" && <p className="workspace-muted">The isolated Ghidra worker is unavailable.</p>}
             {!cloudMode && <p className="workspace-muted">Docker synthetic testing transfers the sample into a local sandbox and generates controlled telemetry. Execution stays disabled.</p>}
           </div>}
         </section>

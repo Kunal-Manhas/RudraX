@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { workspaceRequest } from "../services/api";
+import { externalProviderName } from "../services/external-analysis";
 import { PRODUCT_DESCRIPTION } from "../brand";
 
 const severityNames = ["minimal", "low", "medium", "high", "critical"];
@@ -7,7 +8,7 @@ const indicatorNames = { ips: "IP addresses", urls: "URLs", domains: "Domains" }
 
 const providerNames = {
   static: "Static analysis", threat_intelligence: "Threat intelligence",
-  ghidra: "Ghidra", dynamic: "Dynamic adapter", hybrid_analysis: "Hybrid Analysis", ai: "AI reports",
+  ghidra: "Ghidra", dynamic: "Dynamic Adapter", ai: "AI reports",
 };
 
 function Distribution({ values }) {
@@ -21,7 +22,7 @@ function Distribution({ values }) {
   ))}</ul>;
 }
 
-export default function Dashboard({ revision, onOpen }) {
+export default function Dashboard({ revision, onOpen, onProviders }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -29,10 +30,10 @@ export default function Dashboard({ revision, onOpen }) {
   useEffect(() => {
     let current = true;
     workspaceRequest("/workspace")
-      .then((next) => { if (current) { setData(next); setError(""); } })
+      .then((next) => { if (current) { setData(next); onProviders?.(next.providers); setError(""); } })
       .catch((failure) => { if (current) setError(failure.message); });
     return () => { current = false; };
-  }, [revision, reload]);
+  }, [revision, reload, onProviders]);
 
   const statuses = data?.analysis_status || {};
   const iocs = data?.ioc_categories || {};
@@ -67,10 +68,13 @@ export default function Dashboard({ revision, onOpen }) {
         <section className="workspace-card" aria-labelledby="providers-title">
           <div className="section-heading"><h2 id="providers-title">Providers</h2>{data && <span className="workspace-tag">{data.profile === "cloud" ? "Hosted demo" : "Local profile"}</span>}</div>
           <ul className="provider-list">
-            {Object.entries(data?.providers || {}).map(([key, provider]) => <li key={key}>
-              <span>{providerNames[key] ?? key}</span><span className={"workspace-status " + provider.status}>{provider.status === "available" ?
-                (provider.evidence === "synthetic" ? "Synthetic only" : "Configured") : "Unavailable"}</span>
-            </li>)}
+            {Object.entries(data?.providers || {}).filter(([key]) => key !== "hybrid_analysis").map(([key, provider]) => {
+              const name = key === "dynamic" && externalProviderName(provider.provider);
+              return <li key={key}>
+              <span>{providerNames[key] ?? key}{name && " · " + name}</span>
+              <span className={"workspace-status " + provider.status}>{provider.status === "available" ?
+                (provider.evidence === "synthetic" ? "Synthetic only" : "Available") : provider.provider === "disabled" ? "Disabled" : "Unavailable"}</span>
+            </li>;})}
           </ul>
         </section>
         <section className="workspace-card" aria-labelledby="recent-title">
