@@ -38,6 +38,8 @@ The Dynamic Adapter now binds each durable external job to its provider. Existin
 
 Ghidra runs in an optional local Docker worker with an immutable image, no network, read-only mounts and bounded resources. It analyzes the file passively and exports bounded function, architecture and control-flow summaries. Reports consume only identity-checked counts. The Phase 6 additive migration was verified on disposable PostgreSQL. Main and the hosted release are unchanged. [Phase 6 implementation summary](PHASE6_IMPLEMENTATION_SUMMARY.md)
 
+Phase 6B adds optional Capstone, LIEF and YARA static evidence through a resource-limited Linux parser. The existing static score remains authoritative. Private executable intake requires a separate access token, a non-production isolated host, a local PostgreSQL endpoint, and verified parser restrictions. The hosted demo allowlist remains the default. [Phase 6B implementation summary](PHASE6B_IMPLEMENTATION_SUMMARY.md)
+
 ## Phase 5 hosted release
 
 The tested application source, `fd5de25957070e9010a1e3e0ea5958b003741663`, passed 82 backend and 14 frontend tests, both frontend production builds, dependency health checks, and live Python and npm advisory audits. The Render Free backend uses the Neon pool and accepts CORS only from the Vercel Hobby frontend. Both local builds and deployed JavaScript passed targeted secret scans. [Frontend](https://rudrax-indol.vercel.app) · [Backend liveness](https://rudrax-backend.onrender.com/health)

@@ -1,0 +1,4 @@
+# Optional Linux parser wheels. Install separately from the default cloud profile.
+capstone==5.0.9
+lief==1.0.0
+yara-python==4.5.4

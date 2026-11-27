@@ -1,6 +1,7 @@
 from hashlib import sha256
 from datetime import datetime, timedelta, timezone
 from functools import partial
+from struct import pack_into
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
@@ -17,11 +18,13 @@ from backend.app.services import cloud_jobs, lightweight_static, virustotal
 from backend.app.services.demo_fixtures import FIXTURES
 from backend.app.services.provider_quota import reserve_provider
 from backend.app.services.providers import ProviderError
+from backend.app.services.executable_layout import inspect_layout
 
 
 TOKEN = "test-demo-access" * 3
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "X-Workspace-Access": "a" * 64}
 UPLOAD = "/api/v1/samples/upload"
+PRIVATE_HEADERS = {**HEADERS, "Authorization": "Bearer " + "phase6b-private-user-token" * 2}
 
 
 @pytest.fixture
@@ -44,6 +47,92 @@ def submit(client, payload=b"Harmless static fixture at https://example.test/art
     )
     assert response.status_code == 201
     return response.json()["sample"]
+
+
+def _elf_layout_fixture():
+    # Header and file-backed executable segment for validation tests only.
+    data = bytearray(128)
+    data[:7] = b"\x7fELF\x02\x01\x01"
+    pack_into("<HHIQQQIHHHHHH", data, 16, 2, 62, 1, 0x400078, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    pack_into("<IIQQQQQQ", data, 64, 1, 5, 0, 0x400000, 0, 128, 128, 4096)
+    return bytes(data)
+
+
+def test_private_fixture_authorization_and_workspace(cloud, monkeypatch):
+    data = _elf_layout_fixture()
+    monkeypatch.setattr(settings, "cloud_upload_mode", "private")
+    monkeypatch.setattr(settings, "app_env", "test")
+    monkeypatch.setattr(settings, "database_url", "postgresql+psycopg://127.0.0.1/phase6b")
+    monkeypatch.setattr(settings, "private_upload_token", SecretStr(PRIVATE_HEADERS["Authorization"][7:]))
+    monkeypatch.setattr(lightweight_static, "private_parser_ready", lambda: True)
+    files = {"file": ("spoofed.txt", data, "text/plain")}
+    assert cloud.post(UPLOAD, headers=HEADERS, files=files).status_code == 401
+    response = cloud.post(UPLOAD, headers=PRIVATE_HEADERS, files=files)
+    assert response.status_code == 201
+    sample = response.json()["sample"]
+    assert sample["filename"] == "private-sample.elf"
+    assert sample["sha256"] == sha256(data).hexdigest()
+    assert sample["mime_type"] == "application/x-elf" and sample["storage_path"] is None
+    other = {**PRIVATE_HEADERS, "X-Workspace-Access": "b" * 64}
+    assert cloud.get("/api/v1/samples/" + sample["id"], headers=other).status_code == 404
+    assert cloud.post(UPLOAD, headers=PRIVATE_HEADERS, files={"file": ("x.elf", data[:80])}).status_code == 400
+    assert cloud.post(UPLOAD, headers=PRIVATE_HEADERS, files={"file": ("x.exe", data * 9)}).status_code == 413
+    monkeypatch.setattr(lightweight_static, "private_parser_ready", lambda: False)
+    assert cloud.post(UPLOAD, headers=PRIVATE_HEADERS, files=files).status_code == 503
+
+
+def test_demo_keeps_exact_fixture_policy(cloud):
+    rejected = cloud.post(UPLOAD, headers=HEADERS, files={"file": ("fixture.elf", _elf_layout_fixture())})
+    assert rejected.status_code == 400 and "not approved" in rejected.json()["detail"]
+    fixture = FIXTURES[0]
+    assert cloud.post(UPLOAD, headers=HEADERS,
+                      files={"file": (fixture["name"], fixture["text"].encode())}).status_code == 201
+
+
+def test_private_plan_rejects_production_render_and_remote_database(monkeypatch):
+    config = dict(_env_file=None, profile="cloud", debug=False, app_env="test",
+                  cloud_upload_mode="private", private_upload_token="p" * 48,
+                  database_url="postgresql+psycopg://127.0.0.1/phase6b?sslmode=verify-full")
+    assert Settings(**config).private_upload_allowed()
+    with pytest.raises(ValidationError, match="isolated"):
+        Settings(**{**config, "app_env": "production"})
+    with pytest.raises(ValidationError, match="isolated"):
+        Settings(**{**config, "database_url": config["database_url"].replace("127.0.0.1", "example.test")})
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(ValidationError, match="isolated"):
+        Settings(**config)
+
+
+@pytest.mark.parametrize("failure", ["timeout", "resource_limit", "unavailable"])
+def test_advanced_failure_preserves_base_evidence(tmp_path, monkeypatch, failure):
+    monkeypatch.setattr(settings, "advanced_static_enabled", True)
+    monkeypatch.setattr(lightweight_static, "TemporaryDirectory", partial(TemporaryDirectory, dir=tmp_path))
+    commands = []
+
+    def parse(task, directory, metadata, timeout):
+        commands.append(task)
+        assert (directory / "sample.bin").read_bytes() == _elf_layout_fixture()
+        if task == "advanced":
+            raise ProviderError("Test parser stopped.", code=failure)
+        return {"hashes": {"sha256": "a" * 64}, "iocs": {"domains": ["example.test"]}}
+
+    monkeypatch.setattr(lightweight_static, "_run_parser", parse)
+    metadata = {"original_filename": "private-sample.elf", "file_type": "ELF"}
+    result = lightweight_static.LightweightStaticProvider().analyze(_elf_layout_fixture(), metadata)
+    assert result["advanced_static"]["error_code"] == failure and result["iocs"]["domains"] == ["example.test"]
+    assert commands == ["private", "advanced"] and not list(tmp_path.iterdir())
+
+
+def test_private_elf_layout_rejects_bad_segment_and_unknown_architecture():
+    data = bytearray(_elf_layout_fixture())
+    assert inspect_layout(data).window(4096) == (120, 8, 0x400078)
+    pack_into("<Q", data, 64 + 32, 40000)
+    with pytest.raises(ValueError, match="Malformed"):
+        inspect_layout(data)
+    data = bytearray(_elf_layout_fixture())
+    pack_into("<H", data, 18, 8)
+    with pytest.raises(ValueError, match="unsupported"):
+        inspect_layout(data)
 
 
 def test_cloud_config_fails_closed_without_leaking_credentials():

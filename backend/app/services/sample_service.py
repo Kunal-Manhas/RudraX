@@ -24,6 +24,10 @@ class FileTooLargeError(Exception):
     pass
 
 
+class PrivateIntakeUnavailable(Exception):
+    pass
+
+
 class DuplicateSampleError(Exception):
     def __init__(self, sample: Sample):
         self.sample = sample
@@ -231,21 +235,31 @@ async def store_cloud_sample(file: UploadFile, filename: str, db: Session) -> Sa
 
 def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
     from backend.app.services.dynamic_adapter import selected_dynamic_adapter
+    from backend.app.services.executable_layout import inspect_layout
+    from backend.app.services.lightweight_static import PRIVATE_FORMATS, private_parser_ready
     from backend.app.services.triage import fixture_approved
 
     sha256 = hashlib.sha256(payload).hexdigest()
     original_name = FIXTURE_NAMES.get(sha256)
-    adapter = selected_dynamic_adapter()
-    approved = adapter.fixture_approved(payload, sha256) if adapter else fixture_approved(payload, sha256)
-    if not original_name and sha256 not in settings.demo_approved_sha256 and not approved:
-        raise ValueError("This fixture is not approved for the hosted demonstration.")
-    try:
-        decoded = payload.decode("utf-8")
-        text_fixture = all(c.isprintable() or c in "\t\r\n" for c in decoded)
-    except UnicodeDecodeError:
-        text_fixture = False
-    if not text_fixture and not approved:
-        raise ValueError("Cloud uploads must be plain text or an operator-approved harmless PE fixture.")
+    private_format = None
+    if settings.cloud_upload_mode == "private" and not original_name:
+        if not settings.private_upload_allowed() or not private_parser_ready():
+            raise PrivateIntakeUnavailable
+        private_format = inspect_layout(payload).format
+        stored_name = PRIVATE_FORMATS[private_format]
+    else:
+        adapter = selected_dynamic_adapter()
+        approved = adapter.fixture_approved(payload, sha256) if adapter else fixture_approved(payload, sha256)
+        if not original_name and sha256 not in settings.demo_approved_sha256 and not approved:
+            raise ValueError("This fixture is not approved for the hosted demonstration.")
+        try:
+            decoded = payload.decode("utf-8")
+            text_fixture = all(c.isprintable() or c in "\t\r\n" for c in decoded)
+        except UnicodeDecodeError:
+            text_fixture = False
+        if not text_fixture and not approved:
+            raise ValueError("Cloud uploads must be plain text or an operator-approved harmless PE fixture.")
+        stored_name = original_name or ("approved-fixture.txt" if text_fixture else "approved-fixture.exe")
     lock_admission(db)
     existing = db.scalar(select(Sample).where(Sample.sha256 == sha256))
     if existing:
@@ -257,8 +271,11 @@ def store_cloud_payload(payload: bytes, filename: str, db: Session) -> Sample:
         raise DuplicateSampleError(existing)
 
     file_type, mime_type = detect_file_type(payload[:SNIFF_SIZE])
+    if private_format:
+        file_type = private_format
+        mime_type = "application/vnd.microsoft.portable-executable" if private_format == "PE" else "application/x-elf"
     sample = Sample(
-        filename=original_name or ("approved-fixture.exe" if not text_fixture else "approved-fixture.txt"),
+        filename=stored_name,
         workspace_digest=db.info["workspace_digest"], size=len(payload), md5=hashlib.md5(payload).hexdigest(),
         sha1=hashlib.sha1(payload).hexdigest(), sha256=sha256, file_type=file_type,
         mime_type=mime_type, storage_path="",

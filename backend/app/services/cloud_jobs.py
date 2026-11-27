@@ -130,7 +130,9 @@ def _claim(db: Session):
             job.attempts += 1
         job.claim_token = str(uuid4())
         operation_budget = (
-            2 * (adapter.timeout + 8) if adapter else settings.job_timeout_seconds
+            2 * (adapter.timeout + 8) if adapter else settings.job_timeout_seconds + (
+                settings.advanced_static_timeout_seconds if settings.advanced_static_enabled else 0
+            )
         )
         job.available_at = now + timedelta(seconds=operation_budget + 30)
         analysis.status = "running"

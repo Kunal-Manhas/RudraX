@@ -21,7 +21,7 @@ export default function CloudAccess({ children }) {
       if (access === "ready") setUnlocked(true);
       else {
         setCloudAccessToken("");
-        setStatus(access === "denied" ? "The demo access token was rejected." : "The backend is starting or unavailable. Try again shortly.");
+        setStatus(access === "denied" ? "The workspace access token was rejected." : "The backend is starting or unavailable. Try again shortly.");
       }
     } catch {
       setCloudAccessToken("");
@@ -35,14 +35,14 @@ export default function CloudAccess({ children }) {
 
   return (
     <main className="workspace-access">
-      <p className="workspace-access-label">Closed demonstration</p>
+      <p className="workspace-access-label">Restricted access</p>
       <img src={rudraxLogo} alt="" width="44" height="44" />
       <h1>{PRODUCT_NAME}</h1>
       <p>{PRODUCT_TAGLINE}</p>
-      <p>Enter your demo access token to open a browser-scoped investigation workspace.</p>
+      <p>Enter your access token to open a browser-scoped investigation workspace.</p>
       <form onSubmit={unlock}>
-        <label htmlFor="demo-access">Demo access token</label>
-        <input id="demo-access" name="access" type="password" autoComplete="off" required />
+        <label htmlFor="workspace-access">Workspace access token</label>
+        <input id="workspace-access" name="access" type="password" autoComplete="off" required />
         <button type="submit" disabled={checking}>Open analysis workspace</button>
         {status && <p role="status">{status}</p>}
       </form>

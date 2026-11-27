@@ -67,14 +67,12 @@ def extract_strings(path: Path, *, byte_budget: int | None = None) -> list[str]:
             data = buffer + chunk
             buffer = b""
 
-            runs = list(re.finditer(rb"[ -~]+", data))
-
-            for index, match in enumerate(runs):
+            for match in re.finditer(rb"[ -~]+", data):
                 run = match.group(0)
 
                 # A printable run ending at the end of this chunk may
                 # continue in the next chunk, so keep it pending.
-                if index == len(runs) - 1 and match.end() == len(data):
+                if match.end() == len(data):
                     buffer = run
                     break
 

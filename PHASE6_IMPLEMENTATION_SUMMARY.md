@@ -1,6 +1,6 @@
 # RudraX Phase 6 implementation summary
 
-Phase 6 is on `feature/phase6-advanced-analysis` at the Phase 5 baseline `91247f0e7c06269407a0d117817d09c01658516c`. Main, the Render and Vercel deployments, Neon, and TriNetra were left unchanged. The work used local resources and incurred ₹0 in additional service cost.
+Phase 6 is preserved on `feature/phase6-advanced-analysis` at local checkpoint `27f1b5ef5af004c88741093821e4576da13ae405`, based on the Phase 5 release `91247f0e7c06269407a0d117817d09c01658516c`. Main, the Render and Vercel deployments, Neon, and TriNetra were left unchanged. The work used local resources and incurred ₹0 in additional service cost. [Phase 6B implementation summary](PHASE6B_IMPLEMENTATION_SUMMARY.md)
 
 ## Dynamic Adapter and Hybrid Analysis
 
@@ -46,4 +46,4 @@ python -m alembic check
 
 If a deployment fails, roll back the application and frontend to the verified Phase 5 release while retaining the additive database column. Disable new provider admissions before rolling back. The migration refuses to drop the column if Hybrid Analysis jobs exist. Maintain those rows and use a forward correction if the new provider has stored data.
 
-The 33 changed paths cover API and configuration, the provider adapter and persistence, Ghidra launcher/exporter and Dockerfile, report and correlation services, workspace components, regression tests, and documentation. The branch contains unstaged work for review and isolated staging with new providers disabled. Provider activation and production deployment require separate authorization.
+The checkpoint includes 33 reviewed paths covering API and configuration, the provider adapter and persistence, Ghidra and Docker, evidence and correlation, workspace components, tests, and documentation. Before the checkpoint, 94 backend and 16 frontend tests passed and both Vite production profiles built. Provider activation and production deployment require separate authorization.

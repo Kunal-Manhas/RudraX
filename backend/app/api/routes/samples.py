@@ -11,6 +11,7 @@ from backend.app.models.sample import Sample
 from backend.app.services.sample_service import (
     DuplicateSampleError,
     FileTooLargeError,
+    PrivateIntakeUnavailable,
     store_sample,
 )
 
@@ -30,6 +31,8 @@ async def upload_sample(
     try:
         sample = await store_sample(file, db)
 
+    except PrivateIntakeUnavailable as exc:
+        raise HTTPException(503, "The isolated private parser is unavailable.") from exc
     except CloudCapacityError as exc:
         raise HTTPException(429, "Cloud demo capacity reached.") from exc
 

@@ -33,6 +33,7 @@ class AIReportProvider(Protocol):
 def provider_availability() -> dict:
     from backend.app.services.dynamic_adapter import selected_dynamic_adapter
     from backend.app.services.ghidra_analyzer import ghidra_availability
+    from backend.app.services.lightweight_static import advanced_static_availability
     from backend.app.services.report_ai import provider_configuration
 
     local = settings.profile == "local"
@@ -40,6 +41,7 @@ def provider_availability() -> dict:
     availability = adapter.availability() if adapter else "disabled"
     return {
         "static": {"provider": "python", "status": "available"},
+        "advanced_static": advanced_static_availability(),
         "threat_intelligence": {
             "provider": settings.threat_intel_provider,
             "status": "available" if (

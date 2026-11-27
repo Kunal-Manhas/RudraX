@@ -186,6 +186,22 @@ def prepare_snapshot(db: Session, analysis: Analysis, sample: Sample) -> dict:
         fact("ghidra_static", "Static analysis", counts,
              "Ghidra passive static evidence (bounded): "
              + ", ".join(f"{key} {count}" for key, count in counts.items()) + ".", "review")
+    advanced = mapping(static.get("advanced_static"))
+    if (advanced.get("source") == "lightweight_advanced_static" and advanced.get("schema_version") == 1
+            and advanced.get("execution") == "passive" and advanced.get("sample_sha256") == sample.sha256
+            and advanced.get("status") in ("completed", "partial")
+            and advanced.get("format") in ("PE", "ELF") and advanced.get("architecture") in ("x86", "x64", "arm64")):
+        evidence = mapping(advanced.get("evidence"))
+        capstone = mapping(evidence.get("capstone"))
+        yara = mapping(evidence.get("yara"))
+        findings = {"format": advanced["format"], "architecture": advanced["architecture"],
+                    "instruction_count": number(capstone.get("instructions"), 256),
+                    "signature_count": len(yara["matches"][:16]) if isinstance(yara.get("matches"), list) else None}
+        fact("advanced_static", "Static analysis", findings,
+             f"Lightweight passive evidence for {findings['format']} {findings['architecture']}. "
+             f"Decoded instructions: {findings['instruction_count'] if findings['instruction_count'] is not None else 'N/A'}. "
+             f"Signature matches: {findings['signature_count'] if findings['signature_count'] is not None else 'N/A'}. "
+             "Review matches in context.", "review")
 
     risk = calculate_risk(static)
     score = number(risk.get("score"), 100)

@@ -13,7 +13,7 @@ export default function FileUpload({ onUploadSuccess }) {
   useEffect(() => {
     let current = true;
     workspaceRequest("/demo/fixtures").then((data) => { if (current) setCatalog(data); })
-      .catch(() => { if (current) setError("Demo fixtures are temporarily unavailable."); });
+      .catch(() => { if (current) setError("Upload policy is temporarily unavailable."); });
     return () => { current = false; };
   }, []);
 
@@ -58,6 +58,13 @@ export default function FileUpload({ onUploadSuccess }) {
     }
   }
 
+  const privateMode = catalog?.upload_mode === "private";
+  const uploadHelp = privateMode
+    ? (catalog.private_parser_ready ? "Private intake accepts supported PE executables, DLLs, and ELF files."
+      : "The isolated private parser is unavailable. Harmless demo fixtures remain available.")
+    : cloudMode ? "Approved harmless fixtures only."
+      : "Static inspection accepts text and binaries. Ghidra requires a supported compiled binary.";
+
   return (
     <div className="workspace-upload">
       <form onSubmit={handleUpload}>
@@ -73,7 +80,7 @@ export default function FileUpload({ onUploadSuccess }) {
           <label htmlFor="sample-upload">Choose a file or drop it here</label>
           <input id="sample-upload" ref={input} type="file" disabled={loading}
             aria-describedby="upload-restrictions" onChange={(event) => select(event.target.files)} />
-          <p id="upload-restrictions">{cloudMode ? "Approved harmless fixtures only." : "Static inspection accepts text and binaries. Ghidra requires a supported compiled binary."}
+          <p id="upload-restrictions">{uploadHelp}
             {catalog?.upload_limit ? " Maximum size " + (catalog.upload_limit / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " MiB." : ""}</p>
         </div>
         {file && <p className="workspace-selection">{file.name} <span>{file.size.toLocaleString()} bytes</span></p>}
@@ -86,7 +93,7 @@ export default function FileUpload({ onUploadSuccess }) {
           input.current.value = "";
           select([new File([fixture.text], fixture.name, { type: "text/plain" })]);
         }}>{fixture.name}</button>)}
-        <p className="workspace-muted">{cloudMode ? "Keep personal and confidential files out of the public demo." : "Use only files you are authorized to analyze."} Any external sandbox submission requires separate consent.</p>
+        <p className="workspace-muted">{cloudMode && !privateMode ? "Keep personal and confidential files out of the public demo." : "Use only files you are authorized to analyze."} Any external sandbox submission requires separate consent.</p>
       </section>
       {message && <p className="workspace-notice success" role="status">{message}</p>}
       {error && <p className="workspace-notice" role="alert">{error}</p>}

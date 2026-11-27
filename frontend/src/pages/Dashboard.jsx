@@ -8,7 +8,7 @@ const indicatorNames = { ips: "IP addresses", urls: "URLs", domains: "Domains" }
 
 const providerNames = {
   static: "Static analysis", threat_intelligence: "Threat intelligence",
-  ghidra: "Ghidra", dynamic: "Dynamic Adapter", ai: "AI reports",
+  ghidra: "Ghidra", advanced_static: "Advanced static analysis", dynamic: "Dynamic Adapter", ai: "AI reports",
 };
 
 function Distribution({ values }) {
@@ -73,7 +73,8 @@ export default function Dashboard({ revision, onOpen, onProviders }) {
               return <li key={key}>
               <span>{providerNames[key] ?? key}{name && " · " + name}</span>
               <span className={"workspace-status " + provider.status}>{provider.status === "available" ?
-                (provider.evidence === "synthetic" ? "Synthetic only" : "Available") : provider.provider === "disabled" ? "Disabled" : "Unavailable"}</span>
+                (provider.evidence === "synthetic" ? "Synthetic only" : "Available") :
+                provider.provider === "disabled" || provider.status === "disabled" ? "Disabled" : "Unavailable"}</span>
             </li>;})}
           </ul>
         </section>

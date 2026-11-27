@@ -18,6 +18,7 @@ import { PRODUCT_NAME, PRODUCT_TAGLINE } from "../brand";
 import rudraxLogo from "../assets/rudrax.svg";
 import FileUpload from "../components/FileUpload/FileUpload";
 import AnalysisProviders, { ExternalEvidence } from "../components/AnalysisProviders";
+import AdvancedStatic from "../components/AdvancedStatic";
 import InvestigationReports from "../components/InvestigationReports";
 import AnalysisComparison from "../components/AnalysisComparison/AnalysisComparison";
 import CrossSampleCorrelation from "../components/CrossSampleCorrelation/CrossSampleCorrelation";
@@ -3144,6 +3145,7 @@ export default function Analysis() {
 
         {renderIOCs(data.iocs)}
 
+        <AdvancedStatic result={data.advanced_static} />
 
         {data.pe && (
           <section>

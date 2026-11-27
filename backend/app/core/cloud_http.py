@@ -42,9 +42,12 @@ class CloudHTTP:
             await original_send(message)
 
         headers = dict(scope["headers"])
-        expected = b"Bearer " + settings.cloud_access_token.get_secret_value().encode()
-        if not compare_digest(headers.get(b"authorization", b""), expected):
-            await JSONResponse({"detail": "Demo access required."}, 401)(scope, receive, send)
+        private = settings.cloud_upload_mode == "private"
+        credential = (settings.private_upload_token if private else settings.cloud_access_token).get_secret_value()
+        expected = b"Bearer " + credential.encode()
+        if not credential or not compare_digest(headers.get(b"authorization", b""), expected):
+            reason = "Private workspace access required." if private else "Demo access required."
+            await JSONResponse({"detail": reason}, 401)(scope, receive, send)
             return
 
         workspace = headers.get(b"x-workspace-access", b"")

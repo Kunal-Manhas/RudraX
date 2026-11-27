@@ -64,7 +64,12 @@ def dashboard(db: Session = Depends(get_db)):
 
 @router.get("/demo/fixtures")
 def demo_fixtures():
-    return {"fixtures": FIXTURES, "upload_limit": settings.max_upload_bytes, "profile": settings.profile}
+    from backend.app.services.lightweight_static import private_parser_ready
+
+    policy = settings.cloud_upload_mode if settings.profile == "cloud" else "local"
+    return {"fixtures": FIXTURES, "upload_limit": settings.max_upload_bytes, "profile": settings.profile,
+            "upload_mode": policy,
+            "private_parser_ready": policy == "private" and settings.private_upload_allowed() and private_parser_ready()}
 
 
 @router.post("/analyses/{analysis_id}/demo-behavior")
