@@ -42,6 +42,8 @@ Phase 6B adds optional Capstone, LIEF and YARA static evidence through a resourc
 
 Phase 6C extends the demo with nine source-reviewed fixtures and keeps the original notes. The cloud API serves and admits exact manifest bytes, and the UI groups the sample library for academic demonstrations. Local verification covered genuine native analysis, Alpha/Beta correlation, structured report export, and the full catalog at 0.1 CPU and 512 MiB. The baseline demo is ready for release review. Advanced parsing remains off for the initial hosted release pending runtime validation. [Phase 6C implementation summary](PHASE6C_IMPLEMENTATION_SUMMARY.md) · [Demo guide](DEMO_FIXTURES_GUIDE.md)
 
+The Phase 6C baseline is live on Render and Vercel at `2b232b8897f0eb049371ea1358856e0adcf26a0f`. Neon is at `b7a53df084e1`. Hosted smoke tests verified all 11 fixture hashes, PE/DLL/ELF analysis, Alpha/Beta correlation, existing workspace access, one Gemini report, deterministic reporting, and PDF export. Hosted native parsing, private intake, Ghidra, and live dynamic analysis remain disabled.
+
 ## Phase 5 hosted release
 
 The tested application source, `fd5de25957070e9010a1e3e0ea5958b003741663`, passed 82 backend and 14 frontend tests, both frontend production builds, dependency health checks, and live Python and npm advisory audits. The Render Free backend uses the Neon pool and accepts CORS only from the Vercel Hobby frontend. Both local builds and deployed JavaScript passed targeted secret scans. [Frontend](https://rudrax-indol.vercel.app) · [Backend liveness](https://rudrax-backend.onrender.com/health)
